@@ -71,35 +71,3 @@ jobs:
           path: Koda.ipa
           retention-days: 30
 
-  # The Mac app: SwiftUI on AppKit (target KodaMac), one binary for Apple silicon and Intel.
-  # Ad-hoc signed: Apple silicon refuses to run unsigned code, and without a Developer ID there
-  # is nothing better to sign with. Same bundle id as the Catalyst app it replaced, so it opens
-  # the same library, settings and Keychain items.
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build universal Mac app
-        run: |
-          set -o pipefail
-          xcodebuild -project Koda.xcodeproj -scheme KodaMac -configuration Release \
-            -destination 'generic/platform=macOS' -derivedDataPath build \
-            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-            build 2>&1 | tee build.log | tail -n 40 \
-            || { echo "::group::Errors"; grep -E "error:" build.log | sort -u | head -100; echo "::endgroup::"; exit 1; }
-          lipo -info build/Build/Products/Release/Koda.app/Contents/MacOS/Koda
-
-      # The install window: Koda and Applications laid out on Packaging/dmg-background.tiff
-      # by Finder, the disk wearing Koda's icon (see Packaging/make-dmg.sh).
-      - name: Package .dmg
-        run: |
-          Packaging/make-dmg.sh build/Build/Products/Release/Koda.app Koda.dmg
-          ls -lh Koda.dmg
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Koda-mac-${{ github.sha }}
-          path: Koda.dmg
-          retention-days: 30

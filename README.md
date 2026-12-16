@@ -2,7 +2,7 @@
   <img src="docs/icon.png" width="120" alt="Koda icon"/>
 </p>
 
-<h1 align="center">Koda for iPhone and Mac</h1>
+<h1 align="center">Koda for iPhone and iPad</h1>
 
 <p align="center">
   <b>YouTube Music and YouTube, in one app written in SwiftUI with Liquid Glass.</b>
@@ -11,39 +11,17 @@
 <p align="center">
   <a href="https://github.com/Ivorisnoob/iKoda/releases/latest"><img src="https://img.shields.io/github/v/release/Ivorisnoob/iKoda?style=for-the-badge&label=Download&color=FA5C5C" alt="Latest release"/></a>
   <img src="https://img.shields.io/badge/iOS-26%2B-black?style=for-the-badge&logo=apple" alt="iOS 26 and newer"/>
-  <img src="https://img.shields.io/badge/macOS-26%2B-black?style=for-the-badge&logo=apple" alt="macOS 26 and newer"/>
   <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift and SwiftUI"/>
   <a href="https://t.me/ivorisnoob_chat"><img src="https://img.shields.io/badge/Telegram-Community-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram community"/></a>
 </p>
 
-Koda plays music from YouTube Music and videos from YouTube, without ads. Use it with no account at all, or sign in to bring your likes, playlists, subscriptions and history with you. It is the Apple sibling of [Koda for Android](https://github.com/Ivorisnoob/Koda), built for iPhone and Mac rather than ported to them.
+Koda plays music from YouTube Music and videos from YouTube, without ads. Use it with no account at all, or sign in to bring your likes, playlists, subscriptions and history with you. It is the Apple sibling of [Koda for Android](https://github.com/Ivorisnoob/Koda), built for iPhone and iPad.
 
 ## Screenshots
 
-### Mac
-
-<table>
-  <tr>
-    <td align="center"><img src="Screenshots/mac/home.png" width="420" alt="Home"><br><sub>Home</sub></td>
-    <td align="center"><img src="Screenshots/mac/now-playing.png" width="420" alt="Now Playing with lyrics"><br><sub>Now Playing with lyrics</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="Screenshots/mac/home-lyrics.png" width="420" alt="Lyrics beside any page"><br><sub>Lyrics beside any page</sub></td>
-    <td align="center"><img src="Screenshots/mac/up-next.png" width="420" alt="Up Next"><br><sub>Up Next</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="Screenshots/mac/playlist.png" width="420" alt="Your playlist"><br><sub>Your playlist</sub></td>
-    <td align="center"><img src="Screenshots/mac/stats.png" width="420" alt="Listening stats"><br><sub>Listening stats</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="Screenshots/mac/video.png" width="420" alt="Video mode"><br><sub>Video mode</sub></td>
-    <td align="center"><img src="Screenshots/mac/settings.png" width="420" alt="Settings, laid out like System Settings"><br><sub>Settings, laid out like System Settings</sub></td>
-  </tr>
-</table>
-
 ## Download
 
-Get **`Koda.ipa`** (iPhone) and **`Koda.dmg`** (Mac) from **[the latest release](https://github.com/Ivorisnoob/iKoda/releases/latest)**. Koda needs iOS 26 or macOS 26 or later.
+This fork is under development. Its iOS build requires iOS 26 or later.
 
 ## Installing
 
@@ -59,19 +37,9 @@ Koda isn't on the App Store, so you sign it yourself with your Apple ID, using a
 
 A free Apple ID's signature lasts seven days; AltStore and SideStore renew it for you. The first time, iOS may ask you to trust your Apple ID in **Settings → General → VPN & Device Management**.
 
-### Mac
-
-One app for Apple silicon and Intel. Open `Koda.dmg` and drag Koda into Applications.
-
-Koda isn't notarized by Apple, so the first time macOS says it can't check it. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** beside Koda. Or, in Terminal:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Koda.app
-```
-
 ## Music and Video
 
-Koda has two modes, as Koda for Android does. Switch between them from the button at the top of Home on the iPhone, or the top of the sidebar on the Mac; each has its own tabs or sidebar, and whatever is playing carries on.
+Koda has two modes, as Koda for Android does. Switch between them from the button at the top of Home on the iPhone; each has its own tabs or sidebar, and whatever is playing carries on.
 
 ## Features
 
@@ -122,39 +90,7 @@ Koda has two modes, as Koda for Android does. Switch between them from the butto
 ### Siri, Shortcuts and widgets
 
 - Ask Siri or Shortcuts to play your liked songs, a playlist or anything you name, start a radio, or like the song playing; Koda's songs and playlists show up in Spotlight
-- Widgets on the iPhone and the Mac: **Now Playing** on the cover's own colours with play, pause, skip and what's next; **Recently Played**, a tap on any cover plays it; and **Quick Play**. On the iPhone, Lock Screen versions and Control Center controls too
-
-## On the Mac
-
-Built for the Mac rather than stretched from the phone:
-
-- A sidebar for each mode. Music: Home, Browse, your library and playlists, with Up Next at its foot. Video: Home, Subscriptions, History, Watch Later, Liked Videos, your channels and Explore
-- A player bar under every page; Now Playing opens out of its cover, with lyrics or the queue beside it
-- Videos in **default** or **theater** view, as on YouTube's site, and full screen with nothing but the picture
-- Settings in a window of its own, laid out like System Settings
-
-| Shortcut | Does |
-|---|---|
-| Space | Play or pause |
-| ⌘→ / ⌘← | Next / previous song |
-| ⌥⌘→ / ⌥⌘← | Skip ahead / back within the song |
-| ⌘↑ / ⌘↓ | Volume up / down |
-| ⇧⌘P | Show or hide Now Playing |
-| ⇧⌘L / ⇧⌘U | Lyrics / queue |
-| ⌘1 / ⌘2 / ⌘F | Home / Library / Search |
-| ⌘R | Refresh |
-| ⌘, | Settings |
-
-On a video's page:
-
-| Key | Does |
-|---|---|
-| Space or K | Play or pause |
-| J / L | Back / ahead 10 seconds |
-| ← / → | Back / ahead 5 seconds |
-| F | Full screen (Esc leaves it) |
-| T | Theater view |
-| M | Mute |
+- Widgets on iPhone and iPad: **Now Playing** on the cover's own colours with play, pause, skip and what's next; **Recently Played**, a tap on any cover plays it; and **Quick Play**. On the iPhone, Lock Screen versions and Control Center controls too
 
 ## Privacy
 
@@ -168,18 +104,16 @@ Xcode 26 or later. Notes on how parts of Koda work, and why, are in [`docs/`](do
 cd KodaCore && swift test                          # unit tests
 KODA_LIVE=1 swift test --filter Live               # against live YouTube, plays muted audio
 xcodebuild -project Koda.xcodeproj -scheme Koda -destination 'generic/platform=iOS' build
-xcodebuild -project Koda.xcodeproj -scheme KodaMac -destination 'generic/platform=macOS' \
-  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build
 ```
 
-Every push to `main` or `beta` runs the tests and builds an unsigned `Koda.ipa` and a universal, ad-hoc signed `Koda.dmg` on GitHub Actions; both are in the run's artifacts.
+Every push to `main` or `beta` runs the tests and builds an unsigned `Koda.ipa` on GitHub Actions.
 
 | Path | What |
 |---|---|
 | `KodaCore/` | Swift package with no UI: the InnerTube clients, parsers, stream resolution, accounts, lyrics, the library, the queue and the player |
 | `Koda/` | The SwiftUI app, with its Mac pages in `Koda/Mac` and video in `Koda/Video` |
-| `KodaWidgets/` | The widgets (built for iPhone and Mac) and Control Center controls |
-| `.github/workflows/build.yml` | Tests, the unsigned `.ipa` and the universal `.dmg` |
+| `KodaWidgets/` | The widgets (built for iPhone and iPad) and Control Center controls |
+| `.github/workflows/build.yml` | Tests and the unsigned `.ipa` |
 
 ## Feedback
 
