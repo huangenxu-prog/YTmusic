@@ -41,7 +41,7 @@ struct SectionHeader: View {
             if let seeAll {
                 NavigationLink(value: seeAll) {
                     HStack(spacing: 4) {
-                        Text(title).font(.scaled(.title3).bold())
+                        Text(String(localized: String.LocalizationValue(title))).font(.scaled(.title3).bold())
                         Image(systemName: "chevron.right")
                             .font(.scaled(.subheadline).weight(.bold))
                             .foregroundStyle(.secondary)
@@ -50,7 +50,7 @@ struct SectionHeader: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Text(title).font(.scaled(.title3).bold())
+                Text(String(localized: String.LocalizationValue(title))).font(.scaled(.title3).bold())
             }
         }
         .accessibilityAddTraits(.isHeader)

@@ -9,9 +9,9 @@ enum LibrarySort: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .recent: "Recently Added"
-        case .title: "Title"
-        case .artist: "Artist"
+        case .recent: String(localized: "Recently Added")
+        case .title: String(localized: "Title")
+        case .artist: String(localized: "Artist")
         }
     }
 
@@ -352,7 +352,7 @@ private struct LibraryLink: View {
                     .foregroundStyle(.white)
                     .frame(width: 36, height: 36)
                     .background(tint.gradient, in: .rect(cornerRadius: 9, style: .continuous))
-                Text(title).font(.scaled(.body))
+                Text(String(localized: String.LocalizationValue(title))).font(.scaled(.body))
                 Spacer()
                 if count > 0 {
                     Text("\(count)").font(.scaled(.subheadline)).foregroundStyle(.secondary)

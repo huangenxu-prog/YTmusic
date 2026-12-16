@@ -237,8 +237,8 @@ private struct StationCard<Cover: View>: View {
                     .overlay { GeometryReader { cover($0.size.width) } }
                     .clipShape(.rect(cornerRadius: 14, style: .continuous))
                     .overlay(alignment: .bottomLeading) { StationBadge(isStarting: stations.starting == id).padding(10) }
-                Text(title).font(.scaled(.headline)).lineLimit(1)
-                Text(subtitle).font(.scaled(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+                Text(String(localized: String.LocalizationValue(title))).font(.scaled(.headline)).lineLimit(1)
+                Text(String(localized: String.LocalizationValue(subtitle))).font(.scaled(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
             }
             .contentShape(.rect)
         }

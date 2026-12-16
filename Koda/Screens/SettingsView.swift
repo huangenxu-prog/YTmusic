@@ -183,7 +183,7 @@ struct SettingLabel: View {
 
     var body: some View {
         Label {
-            Text(title)
+            Text(String(localized: String.LocalizationValue(title)))
         } icon: {
             Image(systemName: systemImage)
                 .font(.scaled(.footnote).weight(.semibold))

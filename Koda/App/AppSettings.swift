@@ -11,9 +11,9 @@ final class AppSettings {
         var id: Self { self }
         var title: String {
             switch self {
-            case .system: "Automatic"
-            case .light: "Light"
-            case .dark: "Dark"
+            case .system: String(localized: "Automatic")
+            case .light: String(localized: "Light")
+            case .dark: String(localized: "Dark")
             }
         }
         var colorScheme: ColorScheme? {
@@ -31,9 +31,9 @@ final class AppSettings {
         var id: Self { self }
         var title: String {
             switch self {
-            case .small: "Small"
-            case .standard: "Default"
-            case .large: "Large"
+            case .small: String(localized: "Small")
+            case .standard: String(localized: "Default")
+            case .large: String(localized: "Large")
             }
         }
         /// Point size of a sung line; backing vocals are drawn at 70% of it.
@@ -83,9 +83,9 @@ final class AppSettings {
         var id: Self { self }
         var title: String {
             switch self {
-            case .on: "On"
+            case .on: String(localized: "On")
             case .wifiOnly: "Wi\u{2011}Fi Only"
-            case .off: "Off"
+            case .off: String(localized: "Off")
             }
         }
         /// Loops already kept play whatever the network; this is only about fetching new ones.
@@ -100,9 +100,9 @@ final class AppSettings {
         var id: Self { self }
         var title: String {
             switch self {
-            case .off: "Off"
-            case .translation: "Translation"
-            case .pronunciation: "Pronunciation"
+            case .off: String(localized: "Off")
+            case .translation: String(localized: "Translation")
+            case .pronunciation: String(localized: "Pronunciation")
             }
         }
         var systemImage: String {
@@ -266,7 +266,7 @@ extension AppSettings {
 
         var title: String {
             switch self {
-            case .standard: "Default"
+            case .standard: String(localized: "Default")
             case .wide: "Wide"
             case .full: "Full Width"
             }

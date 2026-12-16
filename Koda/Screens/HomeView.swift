@@ -465,9 +465,9 @@ struct HomeView: View {
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: Date()) {
-        case 5..<12: "Good morning"
-        case 12..<17: "Good afternoon"
-        case 17..<22: "Good evening"
+        case 5..<12: String(localized: "Good morning")
+        case 12..<17: String(localized: "Good afternoon")
+        case 17..<22: String(localized: "Good evening")
         default: "Up late"
         }
     }
@@ -567,7 +567,7 @@ struct MixHero: View {
         return mix.songs.compactMap(\.artwork).filter { seen.insert($0.url(pixels: 120)).inserted }.prefix(3).map { $0 }
     }
 
-    private var title: String { mix.isPersonal ? "Your Mix" : "Start Here" }
+    private var title: String { mix.isPersonal ? String(localized: "Your Mix") : String(localized: "Start Here") }
 
     /// A 3×3 mesh from the three covers: the first cover's colours to the top left, the
     /// second's along the top right and right edge, the third's along the bottom and in
