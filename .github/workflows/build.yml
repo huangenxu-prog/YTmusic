@@ -12,9 +12,8 @@ concurrency:
 
 jobs:
   build:
-    # Xcode 27 (preview image): the iOS 27 SDK has the audio schemas the new Siri uses
-    # (Koda/Intents/SiriSchemas.swift). Without it that file is left out and the app still builds.
-    runs-on: xcode-27
+    # Stable Xcode 26 runner. iOS 27-specific Siri schemas are conditionally compiled.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
