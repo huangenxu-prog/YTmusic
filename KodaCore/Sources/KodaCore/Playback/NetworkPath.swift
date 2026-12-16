@@ -9,6 +9,7 @@ nonisolated final class NetworkPath: Sendable {
     static let shared = NetworkPath()
 
     private struct State {
+        var isSatisfied = false
         var isExpensive = false
         var isConstrained = false
     }
@@ -19,6 +20,7 @@ nonisolated final class NetworkPath: Sendable {
     private init() {
         monitor.pathUpdateHandler = { [state] path in
             state.withLock {
+                $0.isSatisfied = path.status == .satisfied
                 $0.isExpensive = path.isExpensive
                 $0.isConstrained = path.isConstrained
             }
@@ -26,6 +28,7 @@ nonisolated final class NetworkPath: Sendable {
         monitor.start(queue: DispatchQueue(label: "Koda.NetworkPath", qos: .utility))
     }
 
+    var allowsSpeculativeWork: Bool { state.withLock { $0.isSatisfied && !$0.isExpensive && !$0.isConstrained } }
     var isExpensive: Bool { state.withLock { $0.isExpensive } }
     var isConstrained: Bool { state.withLock { $0.isConstrained } }
 }

@@ -63,6 +63,13 @@ struct RootView: View {
         .onChange(of: showsNowPlaying) { _, shown in model.isNowPlayingPresented = shown }
         // Now Playing opens already in the song's colours, rather than fading into them mid-zoom.
         .task(id: player.current?.artwork) { await model.nowPlayingPalette.load(player.current?.artwork) }
+        .task {
+            // Give launch rendering and initial account activation priority.
+            await model.accountWork?.value
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            await player.warmRestoredSong()
+        }
         .playlistPicker(whenOnTop: !showsNowPlaying)
         .sheet(isPresented: $model.isProfilePresented) { ProfileView().appEnvironment(model) }
         .onOpenURL { url in

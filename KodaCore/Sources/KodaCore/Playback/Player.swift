@@ -240,6 +240,7 @@ public final class Player {
     var stallTimeout: Duration = .seconds(15)
     /// Test seam: rewrite a stream before it is played.
     var streamRewriter: ((ResolvedStream) -> ResolvedStream)?
+    @ObservationIgnored private var didWarmRestoredSong = false
     @ObservationIgnored private var restoringSettings = false
     private var generation = 0
     private var nextGeneration = 0
@@ -345,6 +346,23 @@ public final class Player {
     }
 
     // MARK: - Starting playback
+
+    /// Best-effort resolution of the restored song, once per player lifetime. No playback,
+    /// AVPlayerItem or cache-file creation. Normal resolution and its checks remain intact.
+    public func warmRestoredSong() async {
+        guard !Task.isCancelled, !didWarmRestoredSong, phase == .idle, !wantsToPlay,
+              let song = queue.current?.song, audioStore?.completeStream(song.id) == nil,
+              NetworkPath.shared.allowsSpeculativeWork else { return }
+        didWarmRestoredSong = true
+        let started = ContinuousClock.now
+        do {
+            _ = try await music.stream(for: song.id, quality: streamQuality)
+            trace("startup restoredSongWarmElapsed=\(started.duration(to: .now))")
+        } catch {
+            // A speculative failure must never alter the player's phase or queue.
+            trace("startup restoredSongWarmFailed")
+        }
+    }
 
     /// Replace the queue and play from `index`.
     public func play(_ songs: [Song], startAt index: Int = 0, shuffled: Bool = false) {
