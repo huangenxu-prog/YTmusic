@@ -153,7 +153,7 @@ final class AppSettings {
     var skipInterval: SkipInterval { didSet { defaults.set(skipInterval.rawValue, forKey: Keys.skipInterval) } }
     var mode: Mode { didSet { defaults.set(mode.rawValue, forKey: Keys.mode) } }
     /// Video mode (YouTube itself) and the Music/Video switch that leads to it. Off until turned
-    /// on in Settings or onboarding; turning it off goes back to music.
+    /// on in Settings; turning it off goes back to music.
     var videoModeEnabled: Bool {
         didSet {
             defaults.set(videoModeEnabled, forKey: Keys.videoModeEnabled)
@@ -174,8 +174,6 @@ final class AppSettings {
     var holdsToSpeedUp: Bool { didSet { defaults.set(holdsToSpeedUp, forKey: Keys.videoHoldSpeed) } }
     /// In full screen on the iPhone, sliding up and down the left half sets the brightness.
     var swipesForBrightness: Bool { didSet { defaults.set(swipesForBrightness, forKey: Keys.videoBrightness) } }
-    /// The welcome and taste setup have been offered on this device, finished or skipped.
-    var hasSeenOnboarding: Bool { didSet { defaults.set(hasSeenOnboarding, forKey: Keys.onboarding) } }
 
     private enum Keys {
         static let theme = "koda.theme"
@@ -199,7 +197,6 @@ final class AppSettings {
         static let cacheLimit = "koda.cache.limit"
         static let skipButtons = "koda.player.skipButtons"
         static let skipInterval = "koda.player.skipInterval"
-        static let onboarding = "koda.onboarding.seen"
         static let mode = "koda.mode"
         static let videoModeEnabled = "koda.video.enabled"
         static let videoQuality = "koda.video.quality"
@@ -235,7 +232,6 @@ final class AppSettings {
         cacheLimit = (d.object(forKey: Keys.cacheLimit) as? Int64).flatMap(CacheLimit.init(rawValue:)) ?? .standard
         showsSkipButtons = d.object(forKey: Keys.skipButtons) as? Bool ?? true
         skipInterval = (d.object(forKey: Keys.skipInterval) as? Int).flatMap(SkipInterval.init(rawValue:)) ?? .ten
-        hasSeenOnboarding = d.bool(forKey: Keys.onboarding)
         let savedMode = d.string(forKey: Keys.mode).flatMap(Mode.init(rawValue:)) ?? .music
         mode = savedMode
         // Someone already in video mode keeps it.
