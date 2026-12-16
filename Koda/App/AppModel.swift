@@ -25,7 +25,7 @@ final class AppModel {
     let settings = AppSettings()
     let downloads: Downloads
     /// The video player, beside the songs' (Koda/Video).
-    let videos: VideoPlayback
+    @ObservationIgnored lazy var videos = VideoPlayback(music: music)
 
     var isNowPlayingPresented = false
     /// A song list is selecting (iPhone): the mini player steps away with the tab bar, as
@@ -87,7 +87,7 @@ final class AppModel {
     /// removed from Koda this run, or seen on the Watch Later page. YouTube's other pages don't say.
     var watchLater: [String: Bool] = [:]
     /// The muted preview a video thumbnail plays while the pointer rests on it (Mac).
-    let videoPreview = VideoHoverPreview()
+    @ObservationIgnored lazy var videoPreview = VideoHoverPreview()
     /// The video being reported to the account's YouTube history, and whose account it is.
     @ObservationIgnored var videoHistory: (session: VideoWatchSession, profile: UUID)?
     /// The widgets (iPhone and Mac), kept in step from here.
@@ -115,7 +115,6 @@ final class AppModel {
             try await music.songDetails(id)?.album
         }
         player = Player(music: music, storageDirectory: directory)
-        videos = VideoPlayback(music: music)
         // Before profiles the name lived in the defaults and the library at the top of the folder;
         // the roster moves both into the first profile.
         roster = ProfileRoster(root: directory, legacyName: UserDefaults.standard.string(forKey: "koda.profile.name"))
@@ -133,23 +132,8 @@ final class AppModel {
         let audio = AudioStore(directory: audioDirectory, cacheLimit: settings.cacheLimit.rawValue)
         player.audioStore = audio
         downloads = Downloads(store: audio, music: music)
-        player.onSongStarted = { [library, videos] song in
-            // A song and a video never play over each other.
-            videos.pause()
+        player.onSongStarted = { [library] song in
             if settings.savesListeningHistory { library.recordPlay(song) }
-        }
-        videos.onWatch = { [library] video in
-            if settings.savesListeningHistory { library.recordWatch(video) }
-        }
-        videos.resumePosition = { [library] id in library.videoProgress[id]?.resumeAt }
-        videos.onProgress = { [library] id, position, duration in
-            if settings.savesListeningHistory { library.setProgress(position, of: duration, for: id) }
-        }
-        videos.autoplays = { settings.autoplaysVideos }
-        videos.defaultQuality = { settings.videoQuality }
-        videos.skipsSponsors = { settings.skipsSponsors }
-        videos.pauseMusic = { [player] in
-            if player.wantsToPlay { player.togglePlayPause(from: "a video starting") }
         }
         player.onListened = { [library] song, seconds in
             if settings.savesListeningHistory { library.addListening(seconds, to: song) }
@@ -175,7 +159,6 @@ final class AppModel {
         #if os(iOS)
         downloadActivity = DownloadActivityController(downloads: downloads)
         #endif
-        if settings.mode == .video { selectedTab = .videos }
     }
 
     /// A video feed, made once per profile and kept.
@@ -220,6 +203,10 @@ final class AppModel {
 
     /// Open a page from outside a navigation stack: closes Now Playing and pushes it on the current tab.
     func open(_ route: Route) {
+        switch route {
+        case .video, .channel, .watched, .videoPlaylist, .explore, .subscribedChannels: return
+        default: break
+        }
         isNowPlayingPresented = false
         pendingRoute = route
     }
@@ -245,8 +232,7 @@ final class AppModel {
     /// Switch tabs from the menu bar, closing Now Playing if it covers them.
     func go(to tab: AppTab) {
         isNowPlayingPresented = false
-        settings.mode = tab.mode
-        selectedTab = tab
+        selectedTab = tab.mode == .music ? tab : .home
     }
 
     enum Collection {
@@ -288,29 +274,8 @@ final class AppModel {
         // The share extension hands a link over inside one of Koda's own.
         let url = YouTubeLink.unwrapped(url)
         guard let link = YouTubeLink(url) else { return false }
-        // From YouTube itself, with Video Mode on, a video is one to watch and a channel a
-        // channel; from YouTube Music, or with videos off, they are a song and an artist.
-        if settings.videoModeEnabled, YouTubeLink.isVideoSite(url) {
-            switch link {
-            case .song(let videoId):
-                showVideoSide()
-                open(.video(Video(id: videoId, title: "")))
-                return true
-            case .artist(let channelId):
-                showVideoSide()
-                open(.channel(id: channelId, name: ""))
-                return true
-            case .album, .playlist:
-                break
-            }
-        }
         openLink(link)
         return true
-    }
-
-    /// The iPhone's video tabs, for a page that belongs there; the Mac has one sidebar for both.
-    private func showVideoSide() {
-        if !Platform.isMac, settings.mode != .video { go(to: .videos) }
     }
 
     func openLink(_ link: YouTubeLink) {

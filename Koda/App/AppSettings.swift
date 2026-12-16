@@ -232,10 +232,8 @@ final class AppSettings {
         cacheLimit = (d.object(forKey: Keys.cacheLimit) as? Int64).flatMap(CacheLimit.init(rawValue:)) ?? .standard
         showsSkipButtons = d.object(forKey: Keys.skipButtons) as? Bool ?? true
         skipInterval = (d.object(forKey: Keys.skipInterval) as? Int).flatMap(SkipInterval.init(rawValue:)) ?? .ten
-        let savedMode = d.string(forKey: Keys.mode).flatMap(Mode.init(rawValue:)) ?? .music
-        mode = savedMode
-        // Someone already in video mode keeps it.
-        videoModeEnabled = d.object(forKey: Keys.videoModeEnabled) as? Bool ?? (savedMode == .video)
+        mode = .music
+        videoModeEnabled = false
         videoQuality = d.object(forKey: Keys.videoQuality) as? Int ?? 1080
         autoplaysVideos = d.object(forKey: Keys.videoAutoplay) as? Bool ?? true
         videoTheater = d.bool(forKey: Keys.videoTheater)

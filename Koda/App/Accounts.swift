@@ -18,15 +18,6 @@ extension AppModel {
             scrobble?(item, seconds)
             self?.heardForHistory(item, seconds)
         }
-        let watched = videos.onWatch
-        videos.onWatch = { [weak self] video in
-            watched?(video)
-            // Each watch is its own play in the account's history.
-            self?.videoHistory = nil
-        }
-        videos.onWatchSpan = { [weak self] id, start, end, final in
-            self?.watchedForHistory(id, from: start, to: end, final: final)
-        }
         let verdicts = music.accounts.verdicts
         Task { [weak self] in
             for await verdict in verdicts { self?.apply(verdict) }

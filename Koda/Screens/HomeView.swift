@@ -352,9 +352,6 @@ struct HomeView: View {
         .navigationTitle(greeting)
         #if os(iOS)
         .toolbar {
-            if app.settings.videoModeEnabled {
-                ToolbarItem(placement: .topBarLeading) { ModeToggle() }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 ProfileToolbarButton { app.isProfilePresented = true }
             }
