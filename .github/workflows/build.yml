@@ -53,7 +53,7 @@ jobs:
           codesign --force --sign - --entitlements Koda-iOS.entitlements "$app"
           codesign --verify --deep --strict "$app"
           for bundle in "$app" "$app/PlugIns/KodaWidgets.appex"; do
-            codesign -d --entitlements - --xml "$bundle" 2>/dev/null | grep -q group.com.huangenxu.ikodax \
+            codesign -d --entitlements - --xml "$bundle" 2>/dev/null | grep -Fq group.com.huangenxu.ikodax \
               || { echo "::error::$bundle doesn't declare the app group"; exit 1; }
           done
 
@@ -64,10 +64,13 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/Koda.app Payload/
           zip -qry iKodaX.ipa Payload
           ls -lh iKodaX.ipa
+          shasum -a 256 iKodaX.ipa > iKodaX.ipa.sha256
 
       - uses: actions/upload-artifact@v7
         with:
           name: iKodaX-${{ github.sha }}
-          path: iKodaX.ipa
+          path: |
+            iKodaX.ipa
+            iKodaX.ipa.sha256
           retention-days: 30
 
