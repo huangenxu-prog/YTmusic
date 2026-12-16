@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// A part of the Mac's Settings window.
 enum MacSettingsPane: String, CaseIterable, Identifiable {
-    case profile, playback, lyrics, appearance, lastFM, privacy, storage, backup, about
+    case profile, playback, lyrics, appearance, privacy, storage, backup, about
 
     var id: Self { self }
 
@@ -15,7 +15,6 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
         case .playback: "Playback"
         case .lyrics: "Lyrics"
         case .appearance: "Appearance"
-        case .lastFM: "Last.fm"
         case .privacy: "Privacy"
         case .storage: "Storage"
         case .backup: "Backup"
@@ -29,7 +28,6 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
         case .playback: "play.fill"
         case .lyrics: "quote.bubble.fill"
         case .appearance: "circle.lefthalf.filled"
-        case .lastFM: "dot.radiowaves.left.and.right"
         case .privacy: "hand.raised.fill"
         case .storage: "internaldrive.fill"
         case .backup: "arrow.up.doc.fill"
@@ -43,7 +41,6 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
         case .playback: .indigo
         case .lyrics: .purple
         case .appearance: .blue
-        case .lastFM: .red
         case .privacy: .teal
         case .storage: .gray
         case .backup: .green
@@ -137,7 +134,6 @@ struct MacSettingsView: View {
         case .playback: MacPlaybackPane()
         case .lyrics: MacLyricsPane()
         case .appearance: MacAppearancePane()
-        case .lastFM: MacLastFMPane()
         case .privacy: MacPrivacyPane()
         case .storage: MacStoragePane()
         case .backup: MacBackupPane()
@@ -698,23 +694,6 @@ private struct InterfaceSizeSlider: View {
 }
 #endif
 
-private struct MacLastFMPane: View {
-    @Environment(AppModel.self) private var app
-    @Environment(LastFM.self) private var lastFM
-
-    var body: some View {
-        MacSettingsGroup(footer: "Keep a record of what you play on your Last.fm profile. Your account, history and connection live on the Last.fm page in the sidebar.") {
-            MacSettingsRow(title: lastFM.isConnected ? "Connected as \(lastFM.user)" : "Not connected",
-                           detail: lastFM.isConnected ? LastFMUI.status(lastFM) : "Connect with your own free Last.fm API account.") {
-                Button(lastFM.isConnected ? "Open Last.fm" : "Connect…") { app.requestedMacSection = .lastFM }
-            }
-            if lastFM.isConnected {
-                MacSettingsToggle(title: "Scrobble", isOn: Binding(get: { lastFM.isEnabled }, set: { lastFM.setEnabled($0) }))
-            }
-        }
-    }
-}
-
 private struct MacPrivacyPane: View {
     @Environment(AppModel.self) private var app
     @Environment(Library.self) private var library
@@ -727,7 +706,7 @@ private struct MacPrivacyPane: View {
 
     var body: some View {
         @Bindable var settings = app.settings
-        MacSettingsGroup(footer: "With listening history off, songs you play don't reach Recently Played, Quick picks, Your Mix, your stats, Last.fm. What's saved stays until you clear it.") {
+        MacSettingsGroup(footer: "With listening history off, songs you play don't reach Recently Played, Quick picks, Your Mix, your stats. What's saved stays until you clear it.") {
             MacSettingsToggle(title: "Save listening history", isOn: $settings.savesListeningHistory)
             MacSettingsToggle(title: "Save search history", isOn: $settings.savesSearchHistory)
         }
@@ -839,7 +818,7 @@ private struct MacBackupPane: View {
     @State private var outcome: String?
 
     var body: some View {
-        MacSettingsGroup(footer: "A backup holds liked songs, your playlists, saved albums, playlists and artists, history, stats and lyric timings. Last.fm sign-in isn't included.") {
+        MacSettingsGroup(footer: "A backup holds liked songs, your playlists, saved albums, playlists and artists, history, stats and lyric timings.") {
             MacSettingsRow(title: "Back up library", detail: "Save everything to one file.") {
                 Button("Back Up…") {
                     if let data = library.backupData() { exportDocument = LibraryBackupDocument(data: data) }

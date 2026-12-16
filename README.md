@@ -125,10 +125,6 @@ Koda has two modes, as Koda for Android does. Switch between them from the butto
 - Ask Siri or Shortcuts to play your liked songs, a playlist or anything you name, start a radio, or like the song playing; Koda's songs and playlists show up in Spotlight
 - Widgets on the iPhone and the Mac: **Now Playing** on the cover's own colours with play, pause, skip and what's next; **Recently Played**, a tap on any cover plays it; **Listening**, today's time, your streak and your week; and **Quick Play**. On the iPhone, Lock Screen versions and Control Center controls too
 
-### Last.fm
-
-- Scrobble to your Last.fm profile with your own free [Last.fm API account](https://www.last.fm/api/account/create); Koda never asks for your password, and plays made offline are sent later
-
 ## On the Mac
 
 Built for the Mac rather than stretched from the phone:
@@ -163,7 +159,7 @@ On a video's page:
 
 ## Privacy
 
-Koda has no analytics and no server of its own. What you like, save, play and search is stored on your device and leaves it only when you back it up, or, if you sign in, to keep your YouTube account in step. Your sign-in stays in the device's Keychain. Requests go to YouTube and YouTube Music, to the lyrics services for lyrics, and to Last.fm only if you turn them on. Pausing listening history keeps your plays from going anywhere.
+Koda has no analytics and no server of its own. What you like, save, play and search is stored on your device and leaves it only when you back it up, or, if you sign in, to keep your YouTube account in step. Your sign-in stays in the device's Keychain. Requests go to YouTube and YouTube Music, and to the lyrics services for lyrics. Pausing listening history keeps your plays from going anywhere.
 
 ## Building
 

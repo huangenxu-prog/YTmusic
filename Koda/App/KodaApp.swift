@@ -43,7 +43,6 @@ struct KodaApp: App {
             // The queue and position survive the app being closed from the switcher.
             if phase != .active { model.saveState() }
             if phase == .active {
-                model.lastFM.syncSoon()
                 model.accountsBecameActive()
             }
         }
@@ -101,8 +100,6 @@ extension KodaApp {
     private var mainContent: some View {
         RootView()
             .appEnvironment(model)
-            // Pausing listening history pauses scrobbling with it.
-            .onChange(of: model.settings.savesListeningHistory) { _, saves in model.lastFM.isPaused = !saves }
             .preferredColorScheme(model.settings.theme.colorScheme)
             .frame(minWidth: Platform.isMac ? 700 : nil, minHeight: Platform.isMac ? 520 : nil)
             // Spotlight and Siri learn the liked songs and playlists, and again when they change.
@@ -130,6 +127,5 @@ extension View {
             .environment(model.player)
             .environment(model.library)
             .environment(model.downloads)
-            .environment(model.lastFM)
     }
 }

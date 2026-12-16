@@ -24,7 +24,6 @@ final class AppModel {
     private(set) var home: HomeModel
     let settings = AppSettings()
     let downloads: Downloads
-    let lastFM: LastFM
     /// The video player, beside the songs' (Koda/Video).
     let videos: VideoPlayback
 
@@ -161,26 +160,6 @@ final class AppModel {
             if settings.savesListeningHistory { library.addListening(seconds, to: song) }
         }
         player.isUnwanted = { [library] song in library.isHidden(song) }
-        let lastFM = LastFM(directory: directory)
-        self.lastFM = lastFM
-        player.onItemStarted = { [lastFM, player] item in
-            let song = item.song
-            lastFM.started(item.id, artist: song.scrobbleArtist, track: song.title, album: song.album?.title ?? "",
-                           duration: song.duration ?? player.duration, isVideo: song.isVideo)
-        }
-        lastFM.isPaused = !settings.savesListeningHistory
-        // Plays that waited out a network failure or a rate limit go when it's over.
-        Task { [lastFM] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(300))
-                lastFM.syncSoon()
-            }
-        }
-        player.onItemHeard = { [lastFM, player] item, seconds in
-            let song = item.song
-            lastFM.heard(seconds, of: item.id, artist: song.scrobbleArtist, track: song.title, album: song.album?.title ?? "",
-                         duration: song.duration ?? player.duration, isVideo: song.isVideo)
-        }
         if Platform.isMac, UserDefaults.standard.object(forKey: "volume") != nil {
             player.volume = UserDefaults.standard.float(forKey: "volume")
         }

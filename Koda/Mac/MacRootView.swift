@@ -5,7 +5,6 @@ import SwiftUI
 enum MacSection: Hashable {
     case home, radio, browse, search
     case recent, history, liked, albums, playlists, artists, downloads, offline, stats
-    case lastFM
     case userPlaylist(UUID)
     /// An album, playlist or artist pinned to the top of the sidebar.
     case pinned(Pin)
@@ -450,7 +449,6 @@ struct MacRootView: View {
             sidebarRow("Downloads", "arrow.down.circle", .downloads, count: downloads.songs.count)
             sidebarRow("Ready Offline", "airplane", .offline)
             sidebarRow("Listening Stats", "chart.bar", .stats)
-            sidebarRow("Last.fm", "dot.radiowaves.left.and.right", .lastFM)
         }
         Section("Your Playlists", isExpanded: $playlistsExpanded) {
             ForEach(library.userPlaylists) { playlist in
@@ -616,7 +614,6 @@ struct MacRootView: View {
         case .artists: MacLibraryGrid(kind: .artists)
         case .stats: StatsView()
         case .history: HistoryView()
-        case .lastFM: MacLastFMView()
         case .userPlaylist(let id): UserPlaylistView(id: id).id(id)
         case .pinned(.album(let album)): AlbumView(summary: album).id(album.id)
         case .pinned(.playlist(let playlist)): PlaylistView(summary: playlist).id(playlist.id)
