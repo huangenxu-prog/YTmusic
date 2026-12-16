@@ -117,19 +117,18 @@ Koda has two modes, as Koda for Android does. Switch between them from the butto
 
 - Liked songs, saved albums, playlists and artists, and playlists of your own
 - **Downloads** and **Ready Offline**: songs kept on the device as you play them, to listen without a connection
-- Listening stats: time listened each day, streaks, top songs and artists
 - Back up and restore the whole library to one file
 
 ### Siri, Shortcuts and widgets
 
 - Ask Siri or Shortcuts to play your liked songs, a playlist or anything you name, start a radio, or like the song playing; Koda's songs and playlists show up in Spotlight
-- Widgets on the iPhone and the Mac: **Now Playing** on the cover's own colours with play, pause, skip and what's next; **Recently Played**, a tap on any cover plays it; **Listening**, today's time, your streak and your week; and **Quick Play**. On the iPhone, Lock Screen versions and Control Center controls too
+- Widgets on the iPhone and the Mac: **Now Playing** on the cover's own colours with play, pause, skip and what's next; **Recently Played**, a tap on any cover plays it; and **Quick Play**. On the iPhone, Lock Screen versions and Control Center controls too
 
 ## On the Mac
 
 Built for the Mac rather than stretched from the phone:
 
-- A sidebar for each mode. Music: Home, Browse, your library and playlists, with Up Next and today's listening at its foot. Video: Home, Subscriptions, History, Watch Later, Liked Videos, your channels and Explore
+- A sidebar for each mode. Music: Home, Browse, your library and playlists, with Up Next at its foot. Video: Home, Subscriptions, History, Watch Later, Liked Videos, your channels and Explore
 - A player bar under every page; Now Playing opens out of its cover, with lyrics or the queue beside it
 - Videos in **default** or **theater** view, as on YouTube's site, and full screen with nothing but the picture
 - Settings in a window of its own, laid out like System Settings

@@ -116,43 +116,16 @@ nonisolated struct NowPlayingSnapshot: Codable, Equatable, Sendable {
     static func save(_ snapshot: NowPlayingSnapshot?) { SharedContainer.save(snapshot, to: fileName) }
 }
 
-/// The listener's recent songs and listening, for the Recently Played and Listening widgets.
+/// The listener's recent songs and listening, for the Recently Played widgets.
 nonisolated struct ListeningSnapshot: Codable, Equatable, Sendable {
     /// Newest first.
     var recent: [WidgetSong]
     /// The newest cover's colours, for Recently Played's background.
     var recentColors: [WidgetColor]?
-    /// Seconds listened per day (`WidgetDay.key`), for the last week and a day.
-    var days: [String: TimeInterval]
-    /// Days in a row with listening, up to `streakEnds` (a day key).
-    var streak: Int
-    var streakEnds: String?
-    /// The artist played most over the last seven days, and how many plays.
-    var topArtist: String?
-    var topArtistPlays: Int
 
     static let recentKind = "RecentlyPlayed"
-    static let listeningKind = "Listening"
     static let fileName = "listening.json"
-
-    func seconds(on date: Date) -> TimeInterval { days[WidgetDay.key(date)] ?? 0 }
-
-    /// The streak as of `date`: it still stands while the last day listened is today or yesterday.
-    func streak(asOf date: Date) -> Int {
-        guard let streakEnds else { return 0 }
-        let today = WidgetDay.key(date)
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: date).map { WidgetDay.key($0) }
-        return streakEnds == today || streakEnds == yesterday ? streak : 0
-    }
 
     static func load() -> ListeningSnapshot? { SharedContainer.load(Self.self, from: fileName) }
     static func save(_ snapshot: ListeningSnapshot?) { SharedContainer.save(snapshot, to: fileName) }
-}
-
-/// Day keys as the library keeps them (`Library.dayKey`), which the extension can't import.
-nonisolated enum WidgetDay {
-    static func key(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
 }

@@ -58,8 +58,6 @@ struct LibraryView: View {
                                 route: .songs(title: "Recently Played", source: .recent))
                     Divider().padding(.leading, 56)
                     LibraryLink(title: "History", systemImage: "clock.arrow.circlepath", tint: .orange, count: 0, route: .history)
-                    Divider().padding(.leading, 56)
-                    LibraryLink(title: "Listening Stats", systemImage: "chart.bar.fill", tint: .teal, count: 0, route: .stats)
                 }
                 .padding(.horizontal, 20)
 

@@ -700,13 +700,13 @@ private struct MacPrivacyPane: View {
     @State private var confirm: Confirm?
 
     private enum Confirm: Identifiable {
-        case history, searches, stats
+        case history, searches
         var id: Self { self }
     }
 
     var body: some View {
         @Bindable var settings = app.settings
-        MacSettingsGroup(footer: "With listening history off, songs you play don't reach Recently Played, Quick picks, Your Mix, your stats. What's saved stays until you clear it.") {
+        MacSettingsGroup(footer: "With listening history off, songs you play don't reach Recently Played, Quick picks, and Your Mix. What's saved stays until you clear it.") {
             MacSettingsToggle(title: "Save listening history", isOn: $settings.savesListeningHistory)
             MacSettingsToggle(title: "Save search history", isOn: $settings.savesSearchHistory)
         }
@@ -718,17 +718,13 @@ private struct MacPrivacyPane: View {
             MacSettingsRow(title: "Search history") {
                 Button("Clear…") { confirm = .searches }.disabled(library.searches.isEmpty)
             }
-            MacSettingsRow(title: "Listening stats", detail: "Play counts, listening time and streaks.") {
-                Button("Reset…") { confirm = .stats }.disabled(library.songStats.isEmpty)
-            }
         }
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
                             titleVisibility: .visible, presenting: confirm) { item in
-            Button(item == .stats ? "Reset Stats" : "Clear", role: .destructive) {
+            Button("Clear", role: .destructive) {
                 switch item {
                 case .history: library.clearHistory()
                 case .searches: library.clearSearches()
-                case .stats: library.clearStats()
                 }
             }
         }
@@ -738,7 +734,6 @@ private struct MacPrivacyPane: View {
         switch confirm {
         case .history: "Clear your listening history?"
         case .searches: "Clear your search history?"
-        case .stats: "Reset your listening stats?"
         case nil: ""
         }
     }

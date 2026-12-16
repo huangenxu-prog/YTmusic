@@ -4,7 +4,7 @@ import SwiftUI
 /// A place in the Mac's sidebar.
 enum MacSection: Hashable {
     case home, radio, browse, search
-    case recent, history, liked, albums, playlists, artists, downloads, offline, stats
+    case recent, history, liked, albums, playlists, artists, downloads, offline
     case userPlaylist(UUID)
     /// An album, playlist or artist pinned to the top of the sidebar.
     case pinned(Pin)
@@ -445,7 +445,6 @@ struct MacRootView: View {
             sidebarRow("Artists", "music.mic", .artists)
             sidebarRow("Downloads", "arrow.down.circle", .downloads, count: downloads.songs.count)
             sidebarRow("Ready Offline", "airplane", .offline)
-            sidebarRow("Listening Stats", "chart.bar", .stats)
         }
         Section("Your Playlists", isExpanded: $playlistsExpanded) {
             ForEach(library.userPlaylists) { playlist in
@@ -473,7 +472,7 @@ struct MacRootView: View {
             // Up Next and today's listening; a short window leaves them out, where the glance
             // would cover most of the list.
             if sidebarHeight >= 640 {
-                MacSidebarGlance(openQueue: { model.sidePanel = .queue }, openStats: { section = .stats })
+                MacSidebarGlance(openQueue: { model.sidePanel = .queue })
             }
             profileButton
         }
@@ -609,7 +608,6 @@ struct MacRootView: View {
         case .albums: MacLibraryGrid(kind: .albums)
         case .playlists: MacLibraryGrid(kind: .playlists)
         case .artists: MacLibraryGrid(kind: .artists)
-        case .stats: StatsView()
         case .history: HistoryView()
         case .userPlaylist(let id): UserPlaylistView(id: id).id(id)
         case .pinned(.album(let album)): AlbumView(summary: album).id(album.id)
@@ -748,9 +746,7 @@ struct MacSidebarLabel: View {
 /// the whole queue.
 private struct MacSidebarGlance: View {
     let openQueue: () -> Void
-    let openStats: () -> Void
     @Environment(Player.self) private var player
-    @Environment(Library.self) private var library
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -773,28 +769,6 @@ private struct MacSidebarGlance: View {
                     }
                 }
             }
-            Button(action: openStats) {
-                HStack(spacing: 10) {
-                    Image(systemName: "headphones")
-                        .font(.scaledSystem(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 28, height: 28)
-                        .background(Color.accentColor.opacity(0.15), in: .rect(cornerRadius: 7, style: .continuous))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(library.listening(on: Date()).listeningText) today")
-                            .font(.scaledSystem(size: 12, weight: .semibold))
-                        let streak = library.streak()
-                        Text(streak == 0 ? "Play something to start a streak" : streak == 1 ? "1-day streak" : "\(streak)-day streak")
-                            .font(.scaledSystem(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .help("Listening Stats")
         }
         .padding(10)
         .background(.fill.quaternary, in: .rect(cornerRadius: 12, style: .continuous))

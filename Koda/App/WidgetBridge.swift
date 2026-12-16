@@ -6,7 +6,7 @@ import WidgetKit
 
 /// Keeps the widgets in step with the app, on the iPhone and the Mac: what's playing
 /// (`NowPlayingSnapshot`: the song, whether it plays, where it has got to, what's next, the
-/// cover's colours) and the listener's recent songs and listening (`ListeningSnapshot`), written
+/// cover's colours) and the listener's recent songs (`ListeningSnapshot`), written
 /// to the shared folder whenever they change, each followed by a reload of its widgets. Covers
 /// are written once per song, small, and dropped when no widget shows them any more. Made only
 /// when the build has a shared folder (see `SharedContainer`).
@@ -16,19 +16,13 @@ final class WidgetBridge {
     private let library: Library
     private var nowWritten: NowPlayingSnapshot?
     private var listeningWritten: ListeningSnapshot?
-    private var listeningWrittenAt: Date?
     private var nowWork: Task<Void, Never>?
     private var listeningWork: Task<Void, Never>?
-    /// A listening write held back by the throttle, due when it runs out.
-    private var listeningPending: Task<Void, Never>?
     /// Cover files on disk, by song id, and the colours found in each.
     private var covers: [String: String] = [:]
     private var palettes: [String: [WidgetColor]] = [:]
     private var fetching: [String: Task<String?, Never>] = [:]
 
-    /// Listening time grows every second a song plays; the widgets show minutes, so they're told
-    /// at most this often, and at once when a new song starts.
-    private static let listeningInterval: TimeInterval = 300
     private static let coverPixels = 300
 
     init?(player: Player, library: Library) {
@@ -42,7 +36,6 @@ final class WidgetBridge {
         }
         observePlayer()
         observeRecent()
-        observeListening()
     }
 
     // MARK: Observation
@@ -61,16 +54,8 @@ final class WidgetBridge {
     private func observeRecent() {
         withObservationTracking({
             _ = library.recent
-            _ = library.history
         }, onChange: Self.handler { $0.observeRecent() }(self))
-        publishListening(now: true)
-    }
-
-    private func observeListening() {
-        withObservationTracking({
-            _ = library.dailyListening
-        }, onChange: Self.handler { $0.observeListening() }(self))
-        publishListening(now: false)
+        publishListening()
     }
 
     /// Observation calls back on whichever thread made the change, so the handler is built
@@ -126,26 +111,12 @@ final class WidgetBridge {
         }
     }
 
-    // MARK: Recently Played and Listening
+    // MARK: Recently Played
 
-    private func publishListening(now: Bool) {
-        let date = Date()
-        if !now, let last = listeningWrittenAt, date.timeIntervalSince(last) < Self.listeningInterval {
-            guard listeningPending == nil else { return }
-            listeningPending = Task {
-                try? await Task.sleep(for: .seconds(Self.listeningInterval - date.timeIntervalSince(last)))
-                guard !Task.isCancelled else { return }
-                listeningPending = nil
-                publishListening(now: true)
-            }
-            return
-        }
-        listeningPending?.cancel()
-        listeningPending = nil
-        let snapshot = listeningSnapshot(at: date)
+    private func publishListening() {
+        let snapshot = listeningSnapshot()
         guard snapshot != listeningWritten else { return }
         listeningWritten = snapshot
-        listeningWrittenAt = date
         let recent = Array(library.recent.prefix(9))
         listeningWork?.cancel()
         listeningWork = Task {
@@ -164,29 +135,10 @@ final class WidgetBridge {
         }
     }
 
-    private func listeningSnapshot(at date: Date) -> ListeningSnapshot {
-        let calendar = Calendar.current
-        var days: [String: TimeInterval] = [:]
-        for back in 0..<8 {
-            guard let day = calendar.date(byAdding: .day, value: -back, to: date) else { continue }
-            // Whole minutes: the widgets show no more, and a second more is no reason to redraw them.
-            let seconds = (library.listening(on: day) / 60).rounded(.down) * 60
-            if seconds > 0 { days[WidgetDay.key(day)] = seconds }
-        }
-        let streak = library.streak(asOf: date)
-        let streakEnd = library.listening(on: date) > 0 ? date : calendar.date(byAdding: .day, value: -1, to: date)
-        // The artist played most this week, by the artist YouTube credits first.
-        let weekAgo = date.addingTimeInterval(-7 * 86_400)
-        var plays: [String: Int] = [:]
-        for event in library.history where event.date >= weekAgo {
-            plays[event.song.artists.first?.name ?? event.song.artistLine, default: 0] += 1
-        }
-        let top = plays.max { $0.value < $1.value }
+    private func listeningSnapshot() -> ListeningSnapshot {
         let recent = library.recent.prefix(9)
         return ListeningSnapshot(
-            recent: recent.map(widgetSong), recentColors: recent.first.flatMap { palettes[$0.id] }, days: days,
-            streak: streak, streakEnds: streak > 0 ? streakEnd.map { WidgetDay.key($0) } : nil,
-            topArtist: top?.key, topArtistPlays: top?.value ?? 0)
+            recent: recent.map(widgetSong), recentColors: recent.first.flatMap { palettes[$0.id] })
     }
 
     // MARK: Covers
@@ -272,7 +224,7 @@ final class WidgetBridge {
     // MARK: Writing
 
     private static let nowKinds = [NowPlayingSnapshot.widgetKind]
-    private static let listeningKinds = [ListeningSnapshot.recentKind, ListeningSnapshot.listeningKind]
+    private static let listeningKinds = [ListeningSnapshot.recentKind]
 
     /// Writes off the main thread, then asks the widgets that read it to read again.
     private static func write(_ kinds: [String], _ save: @escaping @Sendable () -> Void) async {

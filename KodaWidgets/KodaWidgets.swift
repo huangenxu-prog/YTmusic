@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 // Koda's widgets, on the iPhone and the Mac. Quick Play and the Control Center controls need
-// nothing from the app to draw. Now Playing, Recently Played and Listening read what the app
+// nothing from the app to draw. Now Playing, Recently Played read what the app
 // writes to the shared folder (`SharedContainer`): the app group on the iPhone, once its
 // installer signs it with one, and on the Mac a folder in the listener's Library that the
 // widget's sandbox may read.
@@ -13,7 +13,6 @@ struct KodaWidgets: WidgetBundle {
     var body: some Widget {
         NowPlayingWidget()
         RecentlyPlayedWidget()
-        ListeningWidget()
         QuickPlayWidget()
         #if os(iOS)
         DownloadActivityWidget()

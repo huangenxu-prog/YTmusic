@@ -291,7 +291,7 @@ struct PrivacySettingsView: View {
     @State private var confirm: Confirmation?
 
     private enum Confirmation: Identifiable {
-        case history, searches, stats
+        case history, searches
         var id: Self { self }
     }
 
@@ -302,7 +302,7 @@ struct PrivacySettingsView: View {
                 Toggle("Save Listening History", isOn: $settings.savesListeningHistory)
                 Toggle("Save Search History", isOn: $settings.savesSearchHistory)
             } footer: {
-                Text("With listening history off, songs you play aren't added to Recently Played, Quick picks, Your Mix or your stats. What is already saved stays until you clear it.")
+                Text("With listening history off, songs you play aren't added to Recently Played, Quick picks, or Your Mix. What is already saved stays until you clear it.")
             }
             Section {
                 NavigationLink {
@@ -316,8 +316,6 @@ struct PrivacySettingsView: View {
                     .disabled(library.recent.isEmpty)
                 Button("Clear Search History", role: .destructive) { confirm = .searches }
                     .disabled(library.searches.isEmpty)
-                Button("Reset Listening Stats", role: .destructive) { confirm = .stats }
-                    .disabled(library.songStats.isEmpty)
             }
         }
         .navigationTitle("History and Privacy")
@@ -327,7 +325,6 @@ struct PrivacySettingsView: View {
                 switch item {
                 case .history: library.clearHistory()
                 case .searches: library.clearSearches()
-                case .stats: library.clearStats()
                 }
             }
         } message: { item in
@@ -339,7 +336,6 @@ struct PrivacySettingsView: View {
         switch confirm {
         case .history: "Clear your listening history?"
         case .searches: "Clear your search history?"
-        case .stats: "Reset your listening stats?"
         case nil: ""
         }
     }
@@ -348,15 +344,13 @@ struct PrivacySettingsView: View {
         switch item {
         case .history: "Clear History"
         case .searches: "Clear Searches"
-        case .stats: "Reset Stats"
         }
     }
 
     private func message(_ item: Confirmation) -> String {
         switch item {
-        case .history: "Recently Played and Quick picks start over. Liked songs and stats stay."
+        case .history: "Recently Played and Quick picks start over. Liked songs stay."
         case .searches: "Recent searches are removed."
-        case .stats: "Play counts, listening time and streaks start over. Liked songs and history stay."
         }
     }
 }
