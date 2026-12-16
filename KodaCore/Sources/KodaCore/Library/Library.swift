@@ -43,9 +43,6 @@ public final class Library {
     /// so Recently Added can put the two kinds in one order. What was saved before Koda kept
     /// these has none.
     public private(set) var savedDates: [String: Date] = [:]
-    /// The newest play taken from a Koda for Android backup, so importing the same backup,
-    /// or a later one that repeats its history, never counts a play twice.
-    private var androidPlaysImportedThrough: Date?
 
     /// Told about the listener's own likes and saves, not about ones `mergeAccount` brings in:
     /// for sending them to a signed-in account.
@@ -561,7 +558,6 @@ public final class Library {
         var taste = TasteProfile()
         var watched: [Video] = []
         var videoProgress: [String: VideoProgress] = [:]
-        var androidPlaysImportedThrough: Date?
         var pins: [Pin] = []
         var savedDates: [String: Date] = [:]
 
@@ -584,7 +580,6 @@ public final class Library {
             taste = try c.decodeIfPresent(TasteProfile.self, forKey: .taste) ?? TasteProfile()
             watched = try c.decodeIfPresent([Video].self, forKey: .watched) ?? []
             videoProgress = try c.decodeIfPresent([String: VideoProgress].self, forKey: .videoProgress) ?? [:]
-            androidPlaysImportedThrough = try c.decodeIfPresent(Date.self, forKey: .androidPlaysImportedThrough)
             // A pin of a kind a later version adds is dropped, not the whole file.
             pins = (try? c.decodeIfPresent([Lossy<Pin>].self, forKey: .pins))?.compactMap(\.value) ?? []
             savedDates = try c.decodeIfPresent([String: Date].self, forKey: .savedDates) ?? [:]
@@ -617,7 +612,6 @@ public final class Library {
         taste = snapshot.taste
         watched = snapshot.watched
         videoProgress = snapshot.videoProgress
-        androidPlaysImportedThrough = snapshot.androidPlaysImportedThrough
         pins = snapshot.pins
         savedDates = snapshot.savedDates
     }
@@ -693,7 +687,6 @@ public final class Library {
         snapshot.taste = taste
         snapshot.watched = watched
         snapshot.videoProgress = videoProgress
-        snapshot.androidPlaysImportedThrough = androidPlaysImportedThrough
         snapshot.pins = pins
         snapshot.savedDates = savedDates
         return snapshot
@@ -848,90 +841,6 @@ public struct NotInterested: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         songs = try c.decodeIfPresent([Song].self, forKey: .songs) ?? []
         artists = try c.decodeIfPresent([ArtistRef].self, forKey: .artists) ?? []
-    }
-}
-
-// MARK: - Koda for Android
-
-/// What an Android import added, to tell the listener.
-public struct AndroidImportSummary: Sendable, Equatable {
-    public var likedSongs = 0
-    public var plays = 0
-    public var playlists = 0
-    public var saved = 0
-    public var searches = 0
-
-    public var isEmpty: Bool { likedSongs + plays + playlists + saved + searches == 0 }
-}
-
-extension Library {
-    /// Add a Koda for Android backup to the library. Nothing here is replaced: likes, saved
-    /// albums and playlists join what's already saved, plays add to the stats and history,
-    /// and a playlist already here under the same name with the same songs isn't added again.
-    @discardableResult
-    public func importAndroid(_ backup: AndroidBackup, calendar: Calendar = .current) -> AndroidImportSummary {
-        var summary = AndroidImportSummary()
-
-        let likedIds = Set(liked.map(\.id))
-        let newLikes = backup.liked.filter { !likedIds.contains($0.id) }
-        liked += newLikes
-        summary.likedSongs = newLikes.count
-
-        let now = Date()
-        for album in backup.albums where !isSaved(album: album.id) {
-            albums.insert(album, at: 0)
-            savedDates[Self.savedKey(album: album.id)] = now
-            summary.saved += 1
-        }
-        for playlist in backup.savedPlaylists where !isSaved(playlist: playlist.id) {
-            playlists.insert(playlist, at: 0)
-            savedDates[Self.savedKey(playlist: playlist.id)] = now
-            summary.saved += 1
-        }
-
-        for playlist in backup.playlists {
-            let ids = playlist.songs.map(\.id)
-            guard !userPlaylists.contains(where: { $0.name == playlist.name && $0.songs.map(\.id) == ids }) else { continue }
-            userPlaylists.append(UserPlaylist(name: playlist.name, songs: playlist.songs, created: playlist.created))
-            summary.playlists += 1
-        }
-        userPlaylists.sort { $0.created > $1.created }
-
-        let fresh = backup.plays.filter { play in androidPlaysImportedThrough.map { play.date > $0 } ?? true }
-        for play in fresh {
-            var stats = songStats[play.song.id] ?? SongStats(song: play.song, firstPlayed: play.date)
-            stats.plays += 1
-            stats.seconds += play.seconds
-            stats.firstPlayed = min(stats.firstPlayed, play.date)
-            stats.lastPlayed = max(stats.lastPlayed, play.date)
-            songStats[play.song.id] = stats
-            dailyListening[Self.dayKey(play.date, calendar: calendar), default: 0] += play.seconds
-        }
-        summary.plays = fresh.count
-        if let newest = fresh.last?.date { androidPlaysImportedThrough = newest }
-
-        // The dated history, newest first across both.
-        let events = history + fresh.map { PlayEvent(song: $0.song, date: $0.date) }
-        let sortedEvents = events.sorted { $0.date > $1.date }
-        history = Array(sortedEvents.prefix(Self.historyLimit))
-
-        // Recently played, newest first across both: each song where it was last played.
-        var lastPlayed: [String: (Song, Date)] = [:]
-        for song in recent { lastPlayed[song.id] = (song, songStats[song.id]?.lastPlayed ?? .distantPast) }
-        for play in fresh where (lastPlayed[play.song.id]?.1 ?? .distantPast) < play.date {
-            lastPlayed[play.song.id] = (lastPlayed[play.song.id]?.0 ?? play.song, play.date)
-        }
-        recent = lastPlayed.values.sorted { $0.1 > $1.1 }.prefix(Self.recentLimit).map(\.0)
-
-        let known = Set(searches.map { $0.lowercased() })
-        let newSearches = backup.searches.filter { !known.contains($0.lowercased()) }
-        let searchesBefore = searches.count
-        searches = Array((searches + newSearches).prefix(Self.searchLimit))
-        summary.searches = searches.count - searchesBefore
-
-        save()
-        saveHistory()
-        return summary
     }
 }
 

@@ -118,7 +118,7 @@ Koda has two modes, as Koda for Android does. Switch between them from the butto
 - Liked songs, saved albums, playlists and artists, and playlists of your own
 - **Downloads** and **Ready Offline**: songs kept on the device as you play them, to listen without a connection
 - Listening stats: time listened each day, streaks, top songs and artists
-- Back up the whole library to one file, or import it from Koda for Android
+- Back up and restore the whole library to one file
 
 ### Siri, Shortcuts and widgets
 
