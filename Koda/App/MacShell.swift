@@ -373,13 +373,6 @@ struct KodaCommands: Commands {
                 .keyboardShortcut("2", modifiers: .command)
             Button("Search") { model.go(to: .search) }
                 .keyboardShortcut("f", modifiers: .command)
-            if model.settings.videoModeEnabled {
-                Divider()
-                Button("Videos") { model.go(to: .videos) }
-                    .keyboardShortcut("3", modifiers: .command)
-                Button("Watch History") { model.go(to: .watched) }
-                    .keyboardShortcut("4", modifiers: .command)
-            }
         }
         #if os(macOS)
         // Settings… (⌘,) is the Settings scene's own. One window is the whole app (a second would

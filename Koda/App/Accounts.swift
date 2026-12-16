@@ -13,9 +13,7 @@ extension AppModel {
     /// and saves going to their account.
     func connectAccounts() {
         library.onChange = { [weak self] change in self?.send(change) }
-        let scrobble = player.onItemHeard
         player.onItemHeard = { [weak self] item, seconds in
-            scrobble?(item, seconds)
             self?.heardForHistory(item, seconds)
         }
         let verdicts = music.accounts.verdicts
@@ -359,8 +357,7 @@ extension AppModel {
     // MARK: YouTube history
 
     /// A play heard for 15 seconds goes to the account's YouTube history, if the profile wants
-    /// that and listening history isn't paused (a pause keeps everything from leaving, as it
-    /// does for Last.fm and Discord).
+    /// that and listening history isn't paused.
     private func heardForHistory(_ item: QueueItem, _ seconds: TimeInterval) {
         guard historyThreshold.add(seconds, to: item.id, duration: item.song.duration) else { return }
         let profile = roster.active
