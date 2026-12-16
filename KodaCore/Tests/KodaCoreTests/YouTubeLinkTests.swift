@@ -11,6 +11,7 @@ import Testing
         #expect(link("https://youtu.be/dQw4w9WgXcQ?t=42") == .song(videoId: "dQw4w9WgXcQ"))
         #expect(link("https://m.youtube.com/shorts/dQw4w9WgXcQ") == .song(videoId: "dQw4w9WgXcQ"))
         #expect(link("koda://watch?v=dQw4w9WgXcQ") == .song(videoId: "dQw4w9WgXcQ"))
+        #expect(link("ikodax://watch?v=dQw4w9WgXcQ") == .song(videoId: "dQw4w9WgXcQ"))
     }
 
     @Test func collections() {
