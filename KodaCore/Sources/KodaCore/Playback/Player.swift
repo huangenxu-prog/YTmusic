@@ -240,6 +240,8 @@ public final class Player {
     var stallTimeout: Duration = .seconds(15)
     /// Test seam: rewrite a stream before it is played.
     var streamRewriter: ((ResolvedStream) -> ResolvedStream)?
+    @ObservationIgnored private var didWarmRestoredSong = false
+    @ObservationIgnored private var restoringSettings = false
     private var generation = 0
     private var nextGeneration = 0
     /// Occurrences already retried after a mid-play failure, so a broken song is skipped rather than looped.
@@ -345,6 +347,23 @@ public final class Player {
 
     // MARK: - Starting playback
 
+    /// Best-effort resolution of the restored song, once per player lifetime. No playback,
+    /// AVPlayerItem or cache-file creation. Normal resolution and its checks remain intact.
+    public func warmRestoredSong() async {
+        guard !Task.isCancelled, !didWarmRestoredSong, phase == .idle, !wantsToPlay,
+              let song = queue.current?.song, audioStore?.completeStream(song.id) == nil,
+              NetworkPath.shared.allowsSpeculativeWork else { return }
+        didWarmRestoredSong = true
+        let started = ContinuousClock.now
+        do {
+            _ = try await music.stream(for: song.id, quality: streamQuality)
+            trace("startup restoredSongWarmElapsed=\(started.duration(to: .now))")
+        } catch {
+            // A speculative failure must never alter the player's phase or queue.
+            trace("startup restoredSongWarmFailed")
+        }
+    }
+
     /// Replace the queue and play from `index`.
     public func play(_ songs: [Song], startAt index: Int = 0, shuffled: Bool = false) {
         guard !songs.isEmpty else { return }
@@ -379,10 +398,11 @@ public final class Player {
         guard queue.current != nil else { return }
         AutoMixLog.note("play at \(position().s1) s")
         wantsToPlay = true
-        activateAudioSession()
         if avPlayer.currentItem == nil || phase != .ready {
+            // loadCurrent activates the session itself.
             loadCurrent(at: timeAnchor.position)
         } else {
+            activateAudioSession()
             restoreStallWaiting()
             // From a standstill it plays at its own tempo again (`play` is rate 1), which is safe
             // where changing it while playing isn't; the coming transition is planned anew for it.
@@ -547,6 +567,7 @@ public final class Player {
     private func loadCurrent(at position: TimeInterval, fadeIn: TimeInterval = 0) {
         generation += 1
         let token = generation
+        let loadStarted = ContinuousClock.now
         endTransition()
         disarmCrossfade()
         discardStandby()
@@ -574,12 +595,15 @@ public final class Player {
             do {
                 let stream = try await audio(for: item.song)
                 guard token == generation, queue.current?.id == item.id else { return }
+                trace("startup source=\(stream.url.isFileURL ? "local" : "remote") resolveElapsed=\(loadStarted.duration(to: .now))")
+                let itemStarted = ContinuousClock.now
                 let playerItem = makeItem(stream, song: item.song)
                 if usesChannels {
                     // Its channel goes on before it plays; adding one to a playing item can glitch.
                     _ = await TransitionDSP.attach(to: playerItem, label: item.song.title)
                     guard token == generation, queue.current?.id == item.id else { return }
                 }
+                trace("startup itemPreparationElapsed=\(itemStarted.duration(to: .now))")
                 currentStream = stream
                 occurrences[ObjectIdentifier(playerItem)] = item.id
                 avPlayer.insert(playerItem, after: nil)
@@ -592,7 +616,10 @@ public final class Player {
                 if fadeIn > 0 { startFadeIn(over: fadeIn) } else { cancelFadeIn() }
                 phase = .ready
                 restoreStallWaiting()
-                if wantsToPlay { avPlayer.play() }
+                if wantsToPlay {
+                    trace("startup playRequestedElapsed=\(loadStarted.duration(to: .now))")
+                    avPlayer.play()
+                }
                 sampleTime()
                 updateNowPlaying()
                 prepareNext()
@@ -1661,6 +1688,7 @@ public final class Player {
     }
 
     private func persistSettings() {
+        guard !restoringSettings else { return }
         UserDefaults.standard.set(autoplay, forKey: "koda.autoplay")
         UserDefaults.standard.set(normalizesVolume, forKey: "koda.normalizeVolume")
         UserDefaults.standard.set(cachesWhileStreaming, forKey: "koda.cacheWhileStreaming")
@@ -1685,6 +1713,8 @@ public final class Player {
         let savedEqualizer = defaults.string(forKey: "koda.equalizer").flatMap(EqualizerPreset.init(rawValue:))
         let savedUnmetered = defaults.string(forKey: "koda.streaming.unmetered").flatMap(StreamQuality.init(rawValue:))
         let savedMetered = defaults.string(forKey: "koda.streaming.metered").flatMap(StreamQuality.init(rawValue:))
+        // Restore all values before writing the settings snapshot once.
+        restoringSettings = true
         if let savedEqualizer { equalizer = savedEqualizer }
         if let savedUnmetered { unmeteredQuality = savedUnmetered }
         if let savedMetered { meteredQuality = savedMetered }
@@ -1694,6 +1724,8 @@ public final class Player {
         if let savedCaching { cachesWhileStreaming = savedCaching }
         if let savedCrossfade { crossfades = savedCrossfade }
         if let savedCrossfadeDuration { crossfadeDuration = min(12, max(1, savedCrossfadeDuration)) }
+        restoringSettings = false
+        persistSettings()
         guard let queueFile, let data = try? Data(contentsOf: queueFile),
               let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.queue.current != nil else { return }
         queue = saved.queue

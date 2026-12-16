@@ -133,6 +133,7 @@ public final class YouTubeMusic: Sendable {
     let api: InnerTube
     let streams: StreamResolver
     let pages = PageCache()
+    private let searchPages = PageCache(lifetime: 90, limit: 24)
     /// The session requests are signed with; the app activates and clears it.
     public let accounts: AccountSessions
     /// What history `/player` calls carry; see PlaybackHistory.swift.
@@ -247,14 +248,21 @@ public final class YouTubeMusic: Sendable {
     /// Forget fetched pages, for a pull to refresh that should really fetch again.
     public func clearPageCache() async {
         await pages.removeAll()
+        await searchPages.removeAll()
     }
 
     // MARK: Search
 
     public func search(_ query: String, filter: SearchFilter = .all) async throws -> SearchResults {
-        var payload: [String: Any] = ["query": query]
-        if let params = filter.params { payload["params"] = params }
-        return Pages.search(try await api.music("search", payload))
+        let scope = await accounts.cacheScope
+        let key = "\(scope)|\(filter.params ?? "all")|\(query)"
+        return try await searchPages.value(key) {
+            var payload: [String: Any] = ["query": query]
+            if let params = filter.params { payload["params"] = params }
+            let result = Pages.search(try await self.api.music("search", payload))
+            try Task.checkCancellation()
+            return result
+        }
     }
 
     public func suggestions(_ query: String) async throws -> [String] {

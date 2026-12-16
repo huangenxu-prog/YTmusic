@@ -1,0 +1,9 @@
+# iKodaX startup performance experiment
+
+Baseline: fcadbf4b9e9b279e3fe51a0082e515dd2c354e81 (Xcode 26 build). This branch does not replace the release branch.
+
+Changes: coalesce persisted playback-settings writes during initialization; avoid a duplicate audio-session activation when resuming an unloaded queue; add opt-in monotonic stage timing using the existing KODA_TRACE=1 mechanism. No changes to audio source resolution, buffering, queue, crossfade, AutoMix or UI.
+
+Validation: compare baseline and candidate on the same device/network/settings; record at least 10 cold starts and 10 warm starts, remote and cached tracks separately. Record resolveElapsed, itemPreparationElapsed, playRequestedElapsed and the existing timeControl playing event. Play-request time is not audible-start time; measure that separately. Test pause/resume, local audio, skipping, interrupted playback, EQ/AutoMix, background playback and queue restoration. Report median and p95 without assuming an improvement. Xcode build and device validation are still pending.
+
+Second experiment: warm the restored track only once, after initial account activation and an 800 ms UI grace period, on a confirmed unmetered and unconstrained network. Use the existing resolver/cache and its validation; no new media caching or playback. The resolver may perform its existing range probe. Skip fully cached tracks. Search: 90-second, 24-entry account-scoped cache; cancel superseded requests and deduplicate identical in-flight submissions in the view model. The existing home snapshot and suggestion debounce are retained. Verify cached/offline tracks, metered networks, first launch with no queue, fast song changes, sign-in/out, rapid filter switching, repeated search and failure/retry. No measured performance gain is claimed.

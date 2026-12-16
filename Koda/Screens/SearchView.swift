@@ -26,6 +26,10 @@ final class SearchModel {
     private(set) var moodCovers: [String: [Artwork]] = SearchModel.launchCovers
     private var coversAsked: Set<String> = []
     private var coverQueue: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var searchGeneration = 0
+    @ObservationIgnored private var runningQuery: String?
+    @ObservationIgnored private var runningFilter: SearchFilter?
     private static let launchCovers = Snapshot.load([String: [Artwork]].self, "mood-covers") ?? [:]
 
     func loadCovers(for mood: Mood, music: YouTubeMusic) async {
@@ -67,7 +71,8 @@ final class SearchModel {
         }
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled, let found = try? await music.suggestions(text) else { return }
-        guard query.trimmingCharacters(in: .whitespaces) == text else { return }
+        guard !Task.isCancelled, scope == .catalog, submitted != text,
+              query.trimmingCharacters(in: .whitespaces) == text else { return }
         suggestions = Array(found.prefix(8))
     }
 
@@ -83,18 +88,43 @@ final class SearchModel {
     func run(music: YouTubeMusic) async {
         guard let submitted else { return }
         let filter = filter
+        if runningQuery == submitted, runningFilter == filter, let searchTask {
+            await searchTask.value
+            return
+        }
+        searchTask?.cancel()
+        searchGeneration += 1
+        let generation = searchGeneration
+        runningQuery = submitted
+        runningFilter = filter
         results = .loading
-        do {
-            let found = try await music.search(submitted, filter: filter)
-            guard self.submitted == submitted, self.filter == filter else { return }
-            results = .loaded(found)
-        } catch {
-            guard self.submitted == submitted, self.filter == filter else { return }
-            results = .failed(error.friendlyMessage)
+        let task = Task { [weak self] in
+            do {
+                let found = try await music.search(submitted, filter: filter)
+                guard !Task.isCancelled, let self, self.searchGeneration == generation,
+                      self.submitted == submitted, self.filter == filter else { return }
+                self.results = .loaded(found)
+            } catch {
+                guard !Task.isCancelled, let self, self.searchGeneration == generation,
+                      self.submitted == submitted, self.filter == filter else { return }
+                self.results = .failed(error.friendlyMessage)
+            }
+        }
+        searchTask = task
+        await task.value
+        if searchGeneration == generation {
+            searchTask = nil
+            runningQuery = nil
+            runningFilter = nil
         }
     }
 
     func clear() {
+        searchTask?.cancel()
+        searchGeneration += 1
+        searchTask = nil
+        runningQuery = nil
+        runningFilter = nil
         submitted = nil
         results = nil
         filter = .all
