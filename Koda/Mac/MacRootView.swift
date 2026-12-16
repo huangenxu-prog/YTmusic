@@ -205,16 +205,6 @@ struct MacRootView: View {
             model.requestedMacSection = nil
             section = requested
         }
-        // Pages opened in another profile (its playlists, its liked songs) aren't this one's.
-        .onChange(of: model.roster.activeID) {
-            closeNowPlaying()
-            paths = [:]
-            if case .userPlaylist = section { section = .home }
-            if case .pinned = section { section = .home }
-        }
-        .sheet(isPresented: Binding(get: { model.isAddingProfile }, set: { model.isAddingProfile = $0 })) {
-            AddProfileView().appEnvironment(model)
-        }
         .onChange(of: model.pendingRoute) { _, route in
             guard let route else { return }
             model.pendingRoute = nil
@@ -541,24 +531,9 @@ struct MacRootView: View {
         #endif
     }
 
-    /// The listener, at the foot of the sidebar: a menu of the profiles to switch between, as
-    /// the Mac's own apps keep accounts, with the profile's page and Settings beside them.
     private var profileButton: some View {
         let active = model.roster.active
         return Menu {
-            if let back = model.quickSwitchTarget {
-                Button("Switch to \(back.displayName)", systemImage: "arrow.left.arrow.right") { model.switchProfile(to: back.id) }
-            }
-            Section("Profiles") {
-                ForEach(model.roster.profiles) { profile in
-                    Toggle(isOn: Binding(get: { profile.id == model.roster.activeID }, set: { if $0 { model.switchProfile(to: profile.id) } })) {
-                        Text(profile.displayName)
-                        Text(profile.subtitle)
-                    }
-                }
-            }
-            Button("Add Profile…", systemImage: "person.badge.plus") { model.isAddingProfile = true }
-            Divider()
             Button("Edit Profile…", systemImage: "person.crop.circle") {
                 model.requestedSettingsPane = .profile
                 model.isProfilePresented = true
@@ -584,7 +559,7 @@ struct MacRootView: View {
         .buttonStyle(MacSidebarButtonStyle())
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
-        .help("Switch Profile")
+        .help("Profile and Settings")
         .accessibilityLabel("Profile, \(active.displayName)")
     }
 

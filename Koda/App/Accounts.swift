@@ -4,7 +4,6 @@ import KodaCore
 /// Profiles' YouTube Music accounts: which session signs requests, signing in and out,
 /// YouTube's verdicts on sessions, and keeping a profile's library in step with its account.
 ///
-/// Switching itself is local and instant (`switchProfile`); what follows here runs behind it.
 /// Session changes and writes go through `accountWork` one at a time, and each write checks the
 /// session it would go out under is still its profile's, so nothing is ever sent as the wrong
 /// account. Reading the account's library runs on its own and is thrown away if the listener
@@ -47,17 +46,6 @@ extension AppModel {
         syncAccount()
     }
 
-    /// Requests follow the profile switched to: its session, or none for a device profile, and a
-    /// new visitor identity whenever an account is on either side.
-    func moveSession(from leaving: KodaProfile, to profile: KodaProfile) {
-        enqueueAccountWork { [self] in
-            await activateSession(for: profile)
-            if leaving.isSignedIn || profile.isSignedIn { await music.renewVisitorIdentity() }
-        }
-        stopSync()
-        syncAccount(force: true)
-    }
-
     // MARK: Signing in and out
 
     enum SignInError: LocalizedError {
@@ -70,15 +58,11 @@ extension AppModel {
         }
     }
 
-    /// The sign-in page has youtube.com's cookies. YouTube is asked who they belong to before the
-    /// roster changes: a known account (by `datasyncId`) repairs its profile, `into` signs that
-    /// profile in keeping what it holds, and otherwise the account becomes a profile of its own.
-    /// The app then switches to it and brings its library in.
     func completeSignIn(cookies httpCookies: [HTTPCookie], into: UUID?) async throws {
         let cookies = YouTubeCookies(httpCookies)
         guard cookies.looksSignedIn else { throw SignInError.noSession }
-        let trial = into ?? UUID()
-        let profileID: UUID = try await withAccountWork { [self] in
+        let trial = roster.activeID
+        try await withAccountWork { [self] in
             await music.accounts.signIn(AccountSession(profileID: trial, cookies: cookies))
             let info: AccountInfo
             do {
@@ -89,24 +73,19 @@ extension AppModel {
                 await activateSession(for: roster.active)
                 throw error
             }
-            let profile = roster.addAccount(name: info.name, handle: info.handle, photo: info.photo?.url,
-                                            datasyncId: info.datasyncId, into: into)
-            if profile.id != trial {
-                // Known already under another profile: the session moves there, rotations included.
-                let latest = await music.accounts.cookies(for: trial) ?? cookies
-                await music.accounts.forget(trial)
-                keychain.delete(trial)
-                await music.accounts.signIn(AccountSession(profileID: profile.id, cookies: latest))
+            roster.update(trial) { profile in
+                profile.kind = .youtube
+                if profile.name.trimmingCharacters(in: .whitespaces).isEmpty { profile.name = info.name }
+                profile.handle = info.handle
+                profile.accountPhoto = info.photo?.url
+                profile.datasyncId = info.datasyncId
+                if profile.picture == .drawn, profile.accountPhoto != nil { profile.picture = .account }
+                profile.isExpired = false
             }
-            return profile.id
         }
-        if profileID != roster.activeID {
-            switchProfile(to: profileID)
-        } else {
             // Signed in where the listener already was: the session is live, the identity changes.
             enqueueAccountWork { [self] in await music.renewVisitorIdentity() }
             syncAccount(force: true)
-        }
     }
 
     /// The account is let go; the profile stays on this device with everything it holds.
@@ -126,15 +105,6 @@ extension AppModel {
         mirrors[id] = nil
         lastAccountSync[id] = nil
         enqueueAccountWork { [self] in await music.accounts.forget(id) }
-    }
-
-    // MARK: Quick switch
-
-    /// Where a quick switch goes: the profile used before this one, or with exactly two, the other.
-    var quickSwitchTarget: KodaProfile? {
-        if let previous = roster.previousID, previous != roster.activeID, let profile = roster.profile(previous) { return profile }
-        guard roster.profiles.count == 2 else { return nil }
-        return roster.profiles.first { $0.id != roster.activeID }
     }
 
     // MARK: Library sync

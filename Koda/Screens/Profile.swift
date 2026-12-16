@@ -130,46 +130,15 @@ struct AvatarView: View {
     }
 }
 
-/// The active profile's picture in a toolbar: a tap opens the profile, a long press lists the
-/// other profiles to switch to, as Safari's tab groups and Mail's accounts work.
 struct ProfileToolbarButton: View {
     @Environment(AppModel.self) private var app
     let open: () -> Void
-    @State private var switches = 0
 
     var body: some View {
-        Menu {
-            if let back = app.quickSwitchTarget {
-                Button("Switch to \(back.displayName)", systemImage: "arrow.left.arrow.right") {
-                    switches += 1
-                    app.switchProfile(to: back.id)
-                }
-            }
-            Section("Switch Profile") {
-                ForEach(app.roster.profiles) { profile in
-                    Button {
-                        guard profile.id != app.roster.activeID else { return }
-                        switches += 1
-                        app.switchProfile(to: profile.id)
-                    } label: {
-                        Label {
-                            Text(profile.displayName)
-                            Text(profile.subtitle)
-                        } icon: {
-                            Image(systemName: profile.id == app.roster.activeID ? "checkmark.circle.fill" : profile.symbol)
-                        }
-                    }
-                }
-            }
-            Button("Add Profile…", systemImage: "person.badge.plus") { app.isAddingProfile = true }
-        } label: {
+        Button(action: open) {
             AvatarView(size: 32)
-        } primaryAction: {
-            open()
         }
-        .sensoryFeedback(.selection, trigger: switches)
         .accessibilityLabel("Profile and Settings, \(app.roster.active.displayName)")
-        .accessibilityHint("Touch and hold to switch profile")
     }
 }
 

@@ -52,8 +52,6 @@ final class AppModel {
     var playlistTarget: PlaylistTarget?
     /// A shared link that could not be opened, shown as an alert.
     var linkError: String?
-    /// The sheet that adds a profile, asked for from a toolbar menu, the profile page or the Mac's sidebar.
-    var isAddingProfile = false
     /// The pane the Mac's Settings window should show when it next opens or is already open.
     var requestedSettingsPane: MacSettingsPane?
     /// Signed-in profiles' cookies (see Accounts.swift).
@@ -178,36 +176,6 @@ final class AppModel {
         downloadActivity = DownloadActivityController(downloads: downloads)
         #endif
         if settings.mode == .video { selectedTab = .videos }
-    }
-
-    /// Make another profile the active one: its library replaces this one's everywhere at once,
-    /// with no network, so a switch works offline and lands on the next frame. The queue keeps
-    /// playing; what is listened to from here on counts for the new profile. Its account, if it
-    /// has one, signs requests from here on and its library is brought in step behind.
-    func switchProfile(to id: UUID) {
-        guard id != roster.activeID, let profile = roster.profile(id) else { return }
-        let leaving = roster.active
-        forgetVideoState()
-        library.open(directory: roster.folder(for: id))
-        home = HomeModel(profile: id)
-        roster.setActive(id)
-        moveSession(from: leaving, to: profile)
-    }
-
-    /// Delete a profile and what it keeps on this device; another takes over if it was active.
-    func deleteProfile(_ id: UUID) {
-        guard let profile = roster.profile(id) else { return }
-        var next: KodaProfile?
-        let deleted = roster.delete(id) { nextID in
-            library.open(directory: roster.folder(for: nextID))
-            home = HomeModel(profile: nextID)
-            next = roster.profile(nextID)
-        }
-        guard deleted else { return }
-        forgetVideoState()
-        Snapshot.remove("home-\(id.uuidString)")
-        forgetAccount(of: id)
-        if let next { moveSession(from: profile, to: next) }
     }
 
     /// A video feed, made once per profile and kept.

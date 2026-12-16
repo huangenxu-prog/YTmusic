@@ -15,11 +15,6 @@ struct ProfileView: View {
             ScrollView {
                 VStack(spacing: 28) {
                     header
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionHeader(title: "Profiles")
-                        ProfilesGrid()
-                    }
-                    .padding(.horizontal, 20)
                 }
                 .padding(.vertical, 12)
             }

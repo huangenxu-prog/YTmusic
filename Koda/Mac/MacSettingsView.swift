@@ -278,29 +278,17 @@ private struct MacProfilePane: View {
     }
 
     @Environment(AppModel.self) private var app
-    @State private var selected: UUID?
     @State private var photo: PhotosPickerItem?
-    @State private var adding = false
     @State private var signingIn: UUID?
-    @State private var confirmDelete = false
     @State private var confirmSignOut = false
     @State private var tuningTaste = false
     @Environment(Library.self) private var library
 
-    private var profile: KodaProfile { selected.flatMap(app.roster.profile) ?? app.roster.active }
+    private var profile: KodaProfile { app.roster.active }
 
     var body: some View {
-        MacSettingsGroup(title: "Profiles", footer: "Each profile has its own likes, playlists, history, stats and Home.") {
-            ForEach(app.roster.profiles) { item in
-                MacProfileRow(profile: item, isSelected: item.id == profile.id) { selected = item.id }
-            }
-            MacSettingsRow(title: "") {
-                Button("Add Profile…", systemImage: "plus") { adding = true }
-            }
-        }
         editor(profile)
             .id(profile.id)
-            .sheet(isPresented: $adding) { AddProfileView().appEnvironment(app) }
             .sheet(item: Binding(get: { signingIn.map(SignInTarget.init) }, set: { signingIn = $0?.id })) { target in
                 NavigationStack { YouTubeSignInView(into: target.id) { signingIn = nil } }
                     .frame(minWidth: 520, minHeight: 640)
@@ -395,54 +383,11 @@ private struct MacProfilePane: View {
         } message: {
             Text("“\(profile.displayName)” stays on this Mac with its likes, playlists and history.")
         }
-        if app.roster.profiles.count > 1 {
-            MacSettingsGroup(footer: "Deletes this profile's liked songs, playlists, history and stats from this Mac.\(profile.isSignedIn ? " Your YouTube Music account isn't affected." : "")") {
-                MacSettingsRow(title: "Delete Profile") {
-                    Button("Delete…", role: .destructive) { confirmDelete = true }
-                }
-            }
-            .confirmationDialog("Delete “\(profile.displayName)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete Profile", role: .destructive) {
-                    selected = nil
-                    app.deleteProfile(id)
-                }
-            }
-        }
     }
 
     private struct SignInTarget: Identifiable { let id: UUID }
 }
 
-/// A profile in the Settings list: click to edit it, Switch to make it the active one.
-private struct MacProfileRow: View {
-    let profile: KodaProfile
-    let isSelected: Bool
-    let select: () -> Void
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ProfileAvatar(profile: profile, size: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(profile.displayName).font(.scaledSystem(size: 13, weight: isSelected ? .semibold : .regular))
-                Text(profile.subtitle).font(.scaledSystem(size: 11)).foregroundStyle(profile.isExpired ? .red : .secondary)
-            }
-            Spacer()
-            if profile.id == app.roster.activeID {
-                Text("Current").font(.scaledSystem(size: 11, weight: .medium)).foregroundStyle(.secondary)
-            } else {
-                Button("Switch") { app.switchProfile(to: profile.id) }
-                    .controlSize(.small)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(isSelected ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear))
-        .contentShape(.rect)
-        .onTapGesture(perform: select)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
 
 private struct MacPlaybackPane: View {
     @Environment(AppModel.self) private var app

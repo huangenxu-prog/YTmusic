@@ -117,18 +117,6 @@ struct RootView: View {
         .task(id: player.current?.artwork) { await model.nowPlayingPalette.load(player.current?.artwork) }
         .playlistPicker(whenOnTop: !showsNowPlaying)
         .sheet(isPresented: $model.isProfilePresented) { ProfileView().appEnvironment(model) }
-        .sheet(isPresented: $model.isAddingProfile) { AddProfileView().appEnvironment(model) }
-        // Pages opened in another profile (its playlists, its liked songs) aren't this one's.
-        .onChange(of: model.roster.activeID) {
-            homePath = []
-            radioPath = []
-            libraryPath = []
-            searchPath = []
-            videosPath = []
-            subscriptionsPath = []
-            watchedPath = []
-            videoSearchPath = []
-        }
         .onOpenURL { url in
             if !model.open(url) { model.linkError = "Koda can open links to YouTube and YouTube Music: songs, videos, albums, playlists, artists and channels." }
         }
