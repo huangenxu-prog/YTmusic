@@ -16,11 +16,7 @@ struct RootView: View {
     @State private var showsNowPlaying = false
 
     var body: some View {
-        #if os(iOS)
         phone
-        #else
-        MacRootView()
-        #endif
     }
 
 #if os(iOS)
@@ -85,7 +81,6 @@ struct RootView: View {
             case .radio: radioPath.append(route)
             case .library: libraryPath.append(route)
             case .search: searchPath.append(route)
-            default: homePath.append(route)
             }
         }
     }

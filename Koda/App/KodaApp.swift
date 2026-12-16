@@ -6,7 +6,7 @@ import SwiftUI
 struct KodaApp: App {
     @State private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    /// Answers which way the iPhone may turn: upright, except a full-screen video.
+    /// Keep the iPhone in portrait; iPad can rotate.
     #if os(iOS)
     @UIApplicationDelegateAdaptor(KodaAppDelegate.self) private var appDelegate
     #else
@@ -75,11 +75,6 @@ struct KodaApp: App {
                 .preferredColorScheme(model.settings.theme.colorScheme)
         }
 
-        // A full-screen video: its own window, keyed by one value so there is only ever one.
-        WindowGroup("Video", id: MacVideoWindow.windowID, for: String.self) { _ in
-            MacVideoWindow()
-                .appEnvironment(model)
-        }
         #endif
     }
 }

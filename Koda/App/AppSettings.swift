@@ -68,13 +68,6 @@ final class AppSettings {
         var forwardSymbol: String { "goforward.\(rawValue)" }
     }
 
-    /// Songs or videos: which the app is showing. Each has its own tabs (iPhone) and sidebar (Mac).
-    enum Mode: String, CaseIterable, Identifiable {
-        case music, video
-        var id: Self { self }
-        var title: String { self == .music ? "Music" : "Video" }
-        var systemImage: String { self == .music ? "music.note" : "play.rectangle.fill" }
-    }
 
     /// Album covers that move in Now Playing and on the Lock Screen, as Music's Animated Art.
     enum AnimatedArt: String, CaseIterable, Identifiable {
@@ -120,16 +113,8 @@ final class AppSettings {
     /// The cover's colours drift behind Now Playing; off, they hold still.
     var animatesPlayerBackground: Bool { didSet { defaults.set(animatesPlayerBackground, forKey: Keys.animatedBackground) } }
     var animatedArt: AnimatedArt { didSet { defaults.set(animatedArt.rawValue, forKey: Keys.animatedArt) } }
-    /// SponsorBlock: skip sponsor, self-promotion and subscribe-reminder parts of videos. Off by
-    /// default: it asks an outside service (with only a hash prefix of the video's id).
-    var skipsSponsors: Bool { didSet { defaults.set(skipsSponsors, forKey: Keys.sponsorBlock) } }
-    /// Return YouTube Dislike's estimate beside the dislike button. Off by default: it sends
-    /// the video's id to an outside service.
-    var showsDislikes: Bool { didSet { defaults.set(showsDislikes, forKey: Keys.dislikes) } }
     /// How wide a Mac page grows in a wide window before it centres.
     var pageWidth: PageWidth { didSet { defaults.set(pageWidth.rawValue, forKey: Keys.pageWidth) } }
-    /// A video thumbnail plays muted while the pointer rests on it (Mac), as YouTube's do.
-    var previewsVideosOnHover: Bool { didSet { defaults.set(previewsVideosOnHover, forKey: Keys.videoHoverPreview) } }
     /// Your Mix at the top of Home; off, it isn't made at all, so it costs no requests.
     var showsMixOnHome: Bool { didSet { defaults.set(showsMixOnHome, forKey: Keys.homeMix) } }
     /// YouTube Music's charts as a row on Home: the one row there not built from the listener.
@@ -151,29 +136,6 @@ final class AppSettings {
     /// Buttons beside previous and next that jump back or ahead within the song.
     var showsSkipButtons: Bool { didSet { defaults.set(showsSkipButtons, forKey: Keys.skipButtons) } }
     var skipInterval: SkipInterval { didSet { defaults.set(skipInterval.rawValue, forKey: Keys.skipInterval) } }
-    var mode: Mode { didSet { defaults.set(mode.rawValue, forKey: Keys.mode) } }
-    /// Video mode (YouTube itself) and the Music/Video switch that leads to it. Off until turned
-    /// on in Settings; turning it off goes back to music.
-    var videoModeEnabled: Bool {
-        didSet {
-            defaults.set(videoModeEnabled, forKey: Keys.videoModeEnabled)
-            if !videoModeEnabled, mode == .video { mode = .music }
-        }
-    }
-    /// The tallest picture a video starts at, in lines (720, 1080…); 0 lets it follow the
-    /// connection. 1080p unless chosen otherwise.
-    var videoQuality: Int { didSet { defaults.set(videoQuality, forKey: Keys.videoQuality) } }
-    /// Every quality Settings offers, tallest first; 0 is Auto. A video offering less plays its best.
-    static let videoQualities = [0, 2160, 1440, 1080, 720, 480, 360, 240, 144]
-    /// The Mac's watch page in theater mode: the video across the whole page on black, the
-    /// details and Up Next under it; off, Up Next sits beside the video. Kept, as YouTube keeps it.
-    var videoTheater: Bool { didSet { defaults.set(videoTheater, forKey: Keys.videoTheater) } }
-    /// At a video's end, the next in Up Next starts after a short countdown.
-    var autoplaysVideos: Bool { didSet { defaults.set(autoplaysVideos, forKey: Keys.videoAutoplay) } }
-    /// Touching and holding a video plays it at 2× until the finger lifts.
-    var holdsToSpeedUp: Bool { didSet { defaults.set(holdsToSpeedUp, forKey: Keys.videoHoldSpeed) } }
-    /// In full screen on the iPhone, sliding up and down the left half sets the brightness.
-    var swipesForBrightness: Bool { didSet { defaults.set(swipesForBrightness, forKey: Keys.videoBrightness) } }
 
     private enum Keys {
         static let theme = "koda.theme"
@@ -181,10 +143,7 @@ final class AppSettings {
         static let animatedArt = "koda.player.animatedArt"
         static let homeCharts = "koda.home.charts"
         static let homeMix = "koda.home.mix"
-        static let videoHoverPreview = "koda.video.hoverPreview"
         static let pageWidth = "koda.mac.pageWidth"
-        static let sponsorBlock = "koda.video.sponsorBlock"
-        static let dislikes = "koda.video.dislikes"
         static let lyricsOrder = "koda.lyrics.order"
         static let lyricsDisabled = "koda.lyrics.disabled"
         static let lyricsMotion = "koda.lyrics.motion"
@@ -197,13 +156,6 @@ final class AppSettings {
         static let cacheLimit = "koda.cache.limit"
         static let skipButtons = "koda.player.skipButtons"
         static let skipInterval = "koda.player.skipInterval"
-        static let mode = "koda.mode"
-        static let videoModeEnabled = "koda.video.enabled"
-        static let videoQuality = "koda.video.quality"
-        static let videoAutoplay = "koda.video.autoplay"
-        static let videoTheater = "koda.video.theater"
-        static let videoHoldSpeed = "koda.video.holdSpeed"
-        static let videoBrightness = "koda.video.brightnessSwipe"
     }
 
     init() {
@@ -214,10 +166,7 @@ final class AppSettings {
         animatedArt = d.string(forKey: Keys.animatedArt).flatMap(AnimatedArt.init(rawValue:)) ?? .wifiOnly
         showsChartsOnHome = d.object(forKey: Keys.homeCharts) as? Bool ?? true
         showsMixOnHome = d.object(forKey: Keys.homeMix) as? Bool ?? true
-        previewsVideosOnHover = d.object(forKey: Keys.videoHoverPreview) as? Bool ?? true
         pageWidth = d.string(forKey: Keys.pageWidth).flatMap(PageWidth.init(rawValue:)) ?? .standard
-        skipsSponsors = d.bool(forKey: Keys.sponsorBlock)
-        showsDislikes = d.bool(forKey: Keys.dislikes)
         // Services added in a later version join at the end of a saved order.
         let saved = (d.stringArray(forKey: Keys.lyricsOrder) ?? []).compactMap(LyricsSource.init(rawValue:))
         lyricsSourceOrder = saved + LyricsSource.allCases.filter { !saved.contains($0) }
@@ -232,13 +181,6 @@ final class AppSettings {
         cacheLimit = (d.object(forKey: Keys.cacheLimit) as? Int64).flatMap(CacheLimit.init(rawValue:)) ?? .standard
         showsSkipButtons = d.object(forKey: Keys.skipButtons) as? Bool ?? true
         skipInterval = (d.object(forKey: Keys.skipInterval) as? Int).flatMap(SkipInterval.init(rawValue:)) ?? .ten
-        mode = .music
-        videoModeEnabled = false
-        videoQuality = d.object(forKey: Keys.videoQuality) as? Int ?? 1080
-        autoplaysVideos = d.object(forKey: Keys.videoAutoplay) as? Bool ?? true
-        videoTheater = d.bool(forKey: Keys.videoTheater)
-        holdsToSpeedUp = d.object(forKey: Keys.videoHoldSpeed) as? Bool ?? true
-        swipesForBrightness = d.object(forKey: Keys.videoBrightness) as? Bool ?? true
     }
 
     /// The services to ask, best first.

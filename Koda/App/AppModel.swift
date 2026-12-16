@@ -24,8 +24,6 @@ final class AppModel {
     private(set) var home: HomeModel
     let settings = AppSettings()
     let downloads: Downloads
-    /// The video player, beside the songs' (Koda/Video).
-    @ObservationIgnored lazy var videos = VideoPlayback(music: music)
 
     var isNowPlayingPresented = false
     /// A song list is selecting (iPhone): the mini player steps away with the tab bar, as
@@ -71,25 +69,6 @@ final class AppModel {
     @ObservationIgnored var mirrors: [UUID: AccountMirror] = [:]
     /// When a play has been heard long enough to go to the account's YouTube history.
     @ObservationIgnored var historyThreshold = HeardThreshold()
-    /// Channels subscribed to or left from Koda this run, by id: newer than any page loaded
-    /// before the change, so every page shows the same answer.
-    var subscriptions: [String: Bool] = [:]
-    /// The channels the active account subscribes to (the Mac's sidebar, the iPhone's Library);
-    /// nil until asked for, empty signed out.
-    var subscribedChannels: [ChannelRef]?
-    var channelsByUpload: [ChannelRef] = []
-    /// The active profile's video feeds, kept while the app runs: switching modes or sidebar
-    /// places shows them at once instead of asking YouTube again.
-    @ObservationIgnored private var videoFeeds: [VideoFeedModel.Kind: VideoFeedModel] = [:]
-    /// Videos rated from Koda this run, by id, for the same reason.
-    var videoRatings: [String: LikeStatus] = [:]
-    /// Videos known to be in the account's Watch Later (true) or taken out (false): saved or
-    /// removed from Koda this run, or seen on the Watch Later page. YouTube's other pages don't say.
-    var watchLater: [String: Bool] = [:]
-    /// The muted preview a video thumbnail plays while the pointer rests on it (Mac).
-    @ObservationIgnored lazy var videoPreview = VideoHoverPreview()
-    /// The video being reported to the account's YouTube history, and whose account it is.
-    @ObservationIgnored var videoHistory: (session: VideoWatchSession, profile: UUID)?
     /// The widgets (iPhone and Mac), kept in step from here.
     @ObservationIgnored private var widgetBridge: WidgetBridge?
     #if os(iOS)
@@ -161,52 +140,8 @@ final class AppModel {
         #endif
     }
 
-    /// A video feed, made once per profile and kept.
-    func videoFeed(_ kind: VideoFeedModel.Kind) -> VideoFeedModel {
-        if let feed = videoFeeds[kind] { return feed }
-        let feed = VideoFeedModel(kind: kind)
-        videoFeeds[kind] = feed
-        return feed
-    }
-
-    /// The channels the account subscribes to, from YouTube's sidebar (A to Z); none signed out.
-    /// `channelsByUpload` is the same list with those that posted lately first, for the Mac sidebar.
-    func loadSubscribedChannels() async {
-        let profile = roster.active
-        guard profile.isSignedIn, !profile.isExpired else {
-            channelsByUpload = []
-            return subscribedChannels = []
-        }
-        await accountWork?.value
-        // The Subscriptions page's feed when it's loaded, so opening it costs nothing more.
-        let shown = videoFeeds[.subscriptions]?.videos ?? []
-        async let guide = try? music.subscribedChannels()
-        async let fetched = shown.isEmpty ? try? music.videoSubscriptions() : nil
-        let found = await guide
-        let channels = found ?? subscribedChannels ?? []
-        let page = await fetched
-        let feed = shown.isEmpty ? page?.videos ?? [] : shown
-        guard roster.activeID == profile.id else { return }
-        subscribedChannels = channels
-        channelsByUpload = ChannelRef.byLatestUpload(channels, feed: feed)
-    }
-
-    /// Another profile's feeds, subscriptions and ratings aren't this one's.
-    private func forgetVideoState() {
-        videoFeeds = [:]
-        subscribedChannels = nil
-        channelsByUpload = []
-        subscriptions = [:]
-        videoRatings = [:]
-        watchLater = [:]
-    }
-
     /// Open a page from outside a navigation stack: closes Now Playing and pushes it on the current tab.
     func open(_ route: Route) {
-        switch route {
-        case .video, .channel, .watched, .videoPlaylist, .explore, .subscribedChannels: return
-        default: break
-        }
         isNowPlayingPresented = false
         pendingRoute = route
     }
@@ -232,7 +167,7 @@ final class AppModel {
     /// Switch tabs from the menu bar, closing Now Playing if it covers them.
     func go(to tab: AppTab) {
         isNowPlayingPresented = false
-        selectedTab = tab.mode == .music ? tab : .home
+        selectedTab = tab
     }
 
     enum Collection {
@@ -315,16 +250,7 @@ final class AppModel {
     }
 }
 
-/// The iPhone's tabs: Home, Library and Search in music mode; Videos, Subscriptions, the
-/// watched list and Search in video mode.
+/// The music tabs.
 enum AppTab: Hashable {
     case home, radio, library, search
-    case videos, subscriptions, watched, videoSearch
-
-    var mode: AppSettings.Mode {
-        switch self {
-        case .home, .radio, .library, .search: .music
-        case .videos, .subscriptions, .watched, .videoSearch: .video
-        }
-    }
 }
