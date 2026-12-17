@@ -11,12 +11,12 @@ struct MoodView: View {
     var body: some View {
         if Platform.isMac {
             MacPage {
-                MacPageTitle(title: mood.title, subtitle: "Browse")
+                MacPageTitle(title: String(localized: String.LocalizationValue(mood.title)), subtitle: "Browse")
                 AsyncContent(state: state, retry: load) { shelves in
                     ForEach(shelves) { MacItemShelf(shelf: $0) }
                 }
             }
-            .navigationTitle(mood.title)
+            .navigationTitle(String(localized: String.LocalizationValue(mood.title)))
             .task { if state.value == nil { await load() } }
         } else {
             phoneBody
@@ -34,7 +34,7 @@ struct MoodView: View {
                 .padding(.vertical, 12)
             }
         }
-        .navigationTitle(mood.title)
+        .navigationTitle(String(localized: String.LocalizationValue(mood.title)))
         .task { if state.value == nil { await load() } }
     }
 

@@ -290,7 +290,7 @@ struct MoodTile: View {
     }
 
     var body: some View {
-        Text(title)
+        Text(String(localized: String.LocalizationValue(title)))
             .font(.scaled(.headline))
             .foregroundStyle(.white)
             .multilineTextAlignment(.leading)
