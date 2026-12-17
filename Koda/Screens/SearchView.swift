@@ -19,7 +19,7 @@ final class SearchModel {
     private(set) var moods: [Mood] = SearchModel.launchMoods
     private var moodsFresh = false
 
-    private static let launchMoods = Snapshot.load([Mood].self, "moods") ?? []
+    private static let launchMoods = Snapshot.load([Mood].self, "moods-zh-CN-CN-v1") ?? []
 
     /// Two covers from each mood's own page, for its tile, as Music's category tiles carry art;
     /// asked for as tiles come into view, one page at a time, and kept between launches.
@@ -30,7 +30,7 @@ final class SearchModel {
     @ObservationIgnored private var searchGeneration = 0
     @ObservationIgnored private var runningQuery: String?
     @ObservationIgnored private var runningFilter: SearchFilter?
-    private static let launchCovers = Snapshot.load([String: [Artwork]].self, "mood-covers") ?? [:]
+    private static let launchCovers = Snapshot.load([String: [Artwork]].self, "mood-covers-zh-CN-CN-v1") ?? [:]
 
     func loadCovers(for mood: Mood, music: YouTubeMusic) async {
         guard moodCovers[mood.id] == nil, coversAsked.insert(mood.id).inserted else { return }
@@ -48,7 +48,7 @@ final class SearchModel {
             }
             guard let self, !covers.isEmpty else { return }
             withAnimation(.smooth) { self.moodCovers[mood.id] = covers }
-            Snapshot.save(self.moodCovers, "mood-covers")
+            Snapshot.save(self.moodCovers, "mood-covers-zh-CN-CN-v1")
         }
         coverQueue = task
         await task.value
@@ -57,10 +57,10 @@ final class SearchModel {
     func loadMoods(music: YouTubeMusic) async {
         guard !moodsFresh, let explore = try? await music.explore() else { return }
         let fresh = explore.moods.filter { $0.browseId != "FEmusic_home" }
-        moodsFresh = true
         guard !fresh.isEmpty else { return }
+        moodsFresh = true
         if fresh != moods { moods = fresh }
-        Snapshot.save(fresh, "moods")
+        Snapshot.save(fresh, "moods-zh-CN-CN-v1")
     }
 
     func suggest(music: YouTubeMusic) async {

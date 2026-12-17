@@ -43,18 +43,23 @@ struct InnerTube: Sendable {
         try await call(.music, endpoint, payload, signing: signing)
     }
 
+    /// Trial locale for Explore and mood pages only. Other parsers depend on English labels.
+    func chineseBrowse(_ payload: [String: Any]) async throws -> JSON {
+        try await call(.music, "browse", payload, signing: .ifSignedIn, chineseBrowse: true)
+    }
+
     /// A WEB call on www.youtube.com: video feeds, search, watch pages and channels. Signed in, it
     /// carries the account (and is signed for www.youtube.com), so Home is the account's own.
     func web(_ endpoint: String, _ payload: [String: Any], signing: Signing = .ifSignedIn) async throws -> JSON {
         try await call(.web, endpoint, payload, signing: signing)
     }
 
-    private func call(_ site: Site, _ endpoint: String, _ payload: [String: Any], signing: Signing) async throws -> JSON {
+    private func call(_ site: Site, _ endpoint: String, _ payload: [String: Any], signing: Signing, chineseBrowse: Bool = false) async throws -> JSON {
         let ticket = await accounts.ticket()
         if signing == .required, ticket?.cookies.sapisid == nil { throw MusicError.signedOut }
         var visitor = await identity.cached
         if visitor == nil { visitor = await identity.current() }
-        var client: [String: Any] = ["clientName": site.clientName, "clientVersion": site.version, "hl": "en", "gl": "US"]
+        var client: [String: Any] = ["clientName": site.clientName, "clientVersion": site.version, "hl": chineseBrowse ? "zh-CN" : "en", "gl": chineseBrowse ? "CN" : "US"]
         if let visitor { client["visitorData"] = visitor }
         var body = payload
         body["context"] = ["client": client]
@@ -190,8 +195,15 @@ public final class YouTubeMusic: Sendable {
     static let homeShelvesWanted = 9
 
     public func explore() async throws -> ShelfPage {
-        try await page("explore") { [api] in
-            Pages.shelves(try await api.music("browse", ["browseId": "FEmusic_explore"]))
+        try await page("explore|zh-CN|CN") { [api] in
+            let payload = ["browseId": "FEmusic_explore"]
+            do {
+                let localized = Pages.shelves(try await api.chineseBrowse(payload))
+                if !localized.moods.isEmpty { return localized }
+            } catch MusicError.badResponse(let status) where status == 400 || status == 404 {
+                // Mainland China may not be supported as a Music browse region.
+            }
+            return Pages.shelves(try await api.music("browse", payload))
         }
     }
 
@@ -231,9 +243,15 @@ public final class YouTubeMusic: Sendable {
     }
 
     public func mood(_ mood: Mood) async throws -> ShelfPage {
-        try await page("mood|\(mood.browseId)|\(mood.params ?? "")") { [api] in
+        try await page("mood|zh-CN|CN|\(mood.browseId)|\(mood.params ?? "")") { [api] in
             var payload: [String: Any] = ["browseId": mood.browseId]
             if let params = mood.params { payload["params"] = params }
+            do {
+                let localized = Pages.shelves(try await api.chineseBrowse(payload))
+                if !localized.shelves.isEmpty || !localized.moods.isEmpty { return localized }
+            } catch MusicError.badResponse(let status) where status == 400 || status == 404 {
+                // Fall back only for an unsupported browse request, not for auth or rate limits.
+            }
             return Pages.shelves(try await api.music("browse", payload))
         }
     }
