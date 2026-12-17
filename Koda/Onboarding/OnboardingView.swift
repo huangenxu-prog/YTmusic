@@ -91,11 +91,11 @@ private struct OnboardingDonePage: View {
 
     private var summary: String {
         var parts: [String] = []
-        if !taste.picked.isEmpty { parts.append(taste.picked.count == 1 ? "1 artist" : "\(taste.picked.count) artists") }
-        if !taste.genres.isEmpty { parts.append(taste.genres.count == 1 ? "1 genre" : "\(taste.genres.count) genres") }
-        if taste.kept > 0 { parts.append(taste.kept == 1 ? "1 song" : "\(taste.kept) songs") }
-        guard !parts.isEmpty else { return "Home fills in as you listen. You can pick artists any time in Settings." }
-        return "Home is built from \(ListFormatter.localizedString(byJoining: parts)), and gets better the more you listen."
+        if !taste.picked.isEmpty { parts.append(taste.picked.count == 1 ? String(localized: "1 artist") : String(localized: "\(taste.picked.count) artists")) }
+        if !taste.genres.isEmpty { parts.append(taste.genres.count == 1 ? String(localized: "1 genre") : String(localized: "\(taste.genres.count) genres")) }
+        if taste.kept > 0 { parts.append(taste.kept == 1 ? String(localized: "1 song") : String(localized: "\(taste.kept) songs")) }
+        guard !parts.isEmpty else { return String(localized: "Home fills in as you listen. You can pick artists any time in Settings.") }
+        return String(localized: "Home is built from \(ListFormatter.localizedString(byJoining: parts)), and gets better the more you listen.")
     }
 }
 
@@ -113,7 +113,7 @@ struct OnboardingButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.scaled(.headline)).frame(maxWidth: .infinity)
+            Text(String(localized: String.LocalizationValue(title))).font(.scaled(.headline)).frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
         .controlSize(.extraLarge)
@@ -130,10 +130,10 @@ struct OnboardingHeader: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(title)
+            Text(String(localized: String.LocalizationValue(title)))
                 .font(.scaled(.largeTitle).bold())
                 .multilineTextAlignment(.center)
-            Text(detail)
+            Text(String(localized: String.LocalizationValue(detail)))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }

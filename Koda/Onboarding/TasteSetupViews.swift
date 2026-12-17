@@ -29,7 +29,7 @@ struct TasteArtistsPage: View {
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 8) {
                 if !taste.picked.isEmpty {
-                    Text(taste.picked.count == 1 ? "1 artist picked" : "\(taste.picked.count) artists picked")
+                    Text(taste.picked.count == 1 ? String(localized: "1 artist picked") : String(localized: "\(taste.picked.count) artists picked"))
                         .font(.scaled(.footnote))
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
@@ -188,7 +188,7 @@ private struct GenreChip: View {
                         .font(.scaled(.subheadline).weight(.bold))
                         .transition(.scale.combined(with: .opacity))
                 }
-                Text(title)
+                Text(String(localized: String.LocalizationValue(title)))
             }
             .font(.scaled(.body).weight(.medium))
             .padding(.horizontal, 16)
@@ -308,7 +308,7 @@ struct TasteDeckPage: View {
                 Button("Skip Setup", action: skip)
             }
             ToolbarItem(placement: .primaryAction) {
-                Button(preview.isMuted ? "Unmute" : "Mute", systemImage: preview.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+                Button(preview.isMuted ? String(localized: "Unmute") : String(localized: "Mute"), systemImage: preview.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
                     preview.isMuted.toggle()
                 }
             }
@@ -475,6 +475,6 @@ private struct DeckButton: View {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
-        .accessibilityLabel(label)
+        .accessibilityLabel(String(localized: String.LocalizationValue(label)))
     }
 }

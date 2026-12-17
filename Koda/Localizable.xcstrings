@@ -3131,7 +3131,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "再选一些音乐流派"
+            "value": "选择喜欢的音乐流派"
           }
         }
       }
@@ -3957,6 +3957,303 @@
           "stringUnit": {
             "state": "translated",
             "value": "热门歌单"
+          }
+        }
+      }
+    },
+    "Pick what you'd like more of.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择你想多听一些的音乐类型。"
+          }
+        }
+      }
+    },
+    "Choose a few. Each one brings others like them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择几位喜欢的歌手，我们会推荐风格相近的歌手。"
+          }
+        }
+      }
+    },
+    "Swipe right to keep a song, left to skip it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向右滑动保留歌曲，向左滑动跳过。"
+          }
+        }
+      }
+    },
+    "Find an Artist": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索歌手"
+          }
+        }
+      }
+    },
+    "Finding songs for you…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在为你推荐歌曲…"
+          }
+        }
+      }
+    },
+    "Alternative": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另类音乐"
+          }
+        }
+      }
+    },
+    "Soul": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵魂乐"
+          }
+        }
+      }
+    },
+    "Funk": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放克"
+          }
+        }
+      }
+    },
+    "Punk": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "朋克"
+          }
+        }
+      }
+    },
+    "House": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浩室音乐"
+          }
+        }
+      }
+    },
+    "Techno": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "科技舞曲"
+          }
+        }
+      }
+    },
+    "Drum and bass": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鼓打贝斯"
+          }
+        }
+      }
+    },
+    "Lo-fi": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低保真音乐"
+          }
+        }
+      }
+    },
+    "Ambient": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "氛围音乐"
+          }
+        }
+      }
+    },
+    "K-Pop": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "韩国流行"
+          }
+        }
+      }
+    },
+    "Afrobeats": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非洲流行"
+          }
+        }
+      }
+    },
+    "Reggaeton": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雷鬼顿"
+          }
+        }
+      }
+    },
+    "1 artist picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 1 位歌手"
+          }
+        }
+      }
+    },
+    "%lld artists picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 %lld 位歌手"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld"
+          }
+        }
+      }
+    },
+    "1 artist": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 位歌手"
+          }
+        }
+      }
+    },
+    "%lld artists": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 位歌手"
+          }
+        }
+      }
+    },
+    "1 genre": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 种流派"
+          }
+        }
+      }
+    },
+    "%lld genres": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 种流派"
+          }
+        }
+      }
+    },
+    "1 song": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 首歌曲"
+          }
+        }
+      }
+    },
+    "%lld songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 首歌曲"
+          }
+        }
+      }
+    },
+    "Home is built from %@, and gets better the more you listen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首页将根据%@推荐音乐，并随你的播放不断完善。"
           }
         }
       }
