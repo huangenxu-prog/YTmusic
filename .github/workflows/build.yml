@@ -13,79 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  import-source:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      sha: ${{ steps.import.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Import verified source snapshot if needed
-        id: import
-        env:
-          SOURCE_SHA: 473fb54d2b2f50de79cc25e1d180377b6669b92c
-        run: |
-          set -euo pipefail
-          if test -f Koda.xcodeproj/project.pbxproj; then
-            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          base=$(git rev-parse HEAD)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch --no-tags https://github.com/huangenxu-prog/iKodaX.git "$SOURCE_SHA"
-          test "$(git rev-parse FETCH_HEAD)" = "$SOURCE_SHA"
-          git read-tree --reset -u "$SOURCE_SHA"
-          git checkout "$base" -- .github/workflows/build.yml
-          git rm -f --ignore-unmatch .github/workflows/altstore-source.yml
-          cp README.md UPSTREAM-README.md
-          python3 - <<'PY'
-          from pathlib import Path
-          import subprocess
-          allowed = {'.swift', '.plist', '.entitlements', '.pbxproj', '.xcstrings', '.json', '.md', '.py', '.yml', '.yaml', '.sh'}
-          for name in subprocess.check_output(['git','ls-files','-z']).decode().split('\0'):
-              if not name or name.startswith('.github/workflows/') or name in ('README.md','LICENSE','CLAUDE.md'):
-                  continue
-              p = Path(name)
-              if not p.is_file() or p.suffix not in allowed:
-                  continue
-              old = p.read_text(encoding='utf-8')
-              new = old.replace('iKodaX','YTmusic').replace('ikodax','ytmusic')
-              new = new.replace('Koda is an unofficial client','YTmusic is an unofficial client')
-              if name.endswith('/YouTubeLink.swift'):
-                  new = new.replace('case "koda", "ytmusic":','case "koda", "ikodax", "ytmusic":')
-                  new = new.replace('["koda", "ytmusic"]','["koda", "ikodax", "ytmusic"]')
-              if new != old:
-                  p.write_text(new, encoding='utf-8')
-          Path('README.md').write_text("""# YTmusic
-
-          Independent, unofficial iOS music player derived from [Ivorisnoob/iKoda](https://github.com/Ivorisnoob/iKoda), via [iKodaX](https://github.com/huangenxu-prog/iKodaX/tree/473fb54d2b2f50de79cc25e1d180377b6669b92c).
-
-          Includes the iOS music-only refactor, English and Simplified Chinese localization, lavender icon and startup/search improvements. Original upstream credits and GPL-3.0 license are retained. See [original README](UPSTREAM-README.md) and [LICENSE](LICENSE). Not affiliated with YouTube or Google. The IPA is an unsigned installation candidate until testing is complete.
-
-          Build on macOS 26 with Xcode 26.6 using GitHub Actions.
-          """, encoding='utf-8')
-          PY
-          test -f LICENSE
-          test -f Koda/Localizable.xcstrings
-          test -f Koda/AppIcon.icon/icon.json
-          git add -A
-          tree=$(git write-tree)
-          # Preserve the full original Git history if the server permits cross-repository history.
-          commit=$(git commit-tree "$tree" -p "$base" -p "$SOURCE_SHA" -m "Import complete iKodaX source as YTmusic")
-          if ! git push origin "$commit:refs/heads/main"; then
-            # Some tokens cannot import historical workflow changes. Keep exact source
-            # provenance in the README and import the same tree without the second parent.
-            commit=$(git commit-tree "$tree" -p "$base" -m "Import YTmusic snapshot from $SOURCE_SHA")
-            git push origin "$commit:refs/heads/main"
-          fi
-          echo "sha=$commit" >> "$GITHUB_OUTPUT"
-
   build:
-    needs: import-source
     permissions:
       contents: read
     # Stable macOS 26 host supports the package's native test runtime.
@@ -93,8 +21,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.import-source.outputs.sha }}
 
       - name: Select Xcode 26.6
         run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer

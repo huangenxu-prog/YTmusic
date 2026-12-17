@@ -10,6 +10,7 @@ struct RadioView: View {
     @Environment(AppModel.self) private var app
     @Environment(Library.self) private var library
     @State private var stations = Stations()
+    @State private var tuningTaste = false
     /// The songs Your Station starts from, worked out when the page shows rather than in its
     /// body, which is drawn again every few seconds while music plays and this ranks every play.
     @State private var yourSeeds: [Song] = []
@@ -60,6 +61,9 @@ struct RadioView: View {
     @ViewBuilder
     private var content: some View {
         Group { sections }
+            .sheet(isPresented: $tuningTaste) {
+                OnboardingView(start: .taste, music: app.music, library: library).appEnvironment(app)
+            }
             .task(id: library.recent.first?.id) {
                 let seeds = Taste(library: library, maxSeeds: 8).seeds
                 yourSeeds = seeds.isEmpty ? Array((library.liked + library.taste.songs).prefix(8)) : seeds
@@ -74,7 +78,7 @@ struct RadioView: View {
             } description: {
                 Text("Play, like or pick some music, and stations made from it show up here.")
             } actions: {
-                Button("Choose Your Taste") { app.onboarding = .taste }
+                Button("Choose Your Taste") { tuningTaste = true }
                     .buttonStyle(.glass)
             }
             .frame(minHeight: 400)
@@ -153,7 +157,7 @@ struct RadioView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Your Genres")
             if genres.isEmpty {
-                Button("Choose Genres You Like", systemImage: "plus") { app.onboarding = .taste }
+                Button("Choose Genres You Like", systemImage: "plus") { tuningTaste = true }
                     .buttonStyle(.glass)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {

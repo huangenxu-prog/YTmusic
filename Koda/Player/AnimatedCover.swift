@@ -237,12 +237,25 @@ struct LoopingVideo {
 }
 
 #if os(macOS)
+final class PlayerLayerView: NSView {
+    let playerLayer = AVPlayerLayer()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        layer = playerLayer
+        wantsLayer = true
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+}
 extension LoopingVideo: NSViewRepresentable {
     func makeNSView(context: Context) -> PlayerLayerView { make(context.coordinator) }
     func updateNSView(_ view: PlayerLayerView, context: Context) { update(context.coordinator) }
     static func dismantleNSView(_ view: PlayerLayerView, coordinator: Coordinator) { dismantle(coordinator) }
 }
 #else
+final class PlayerLayerView: UIView {
+    override static var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
 extension LoopingVideo: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerLayerView { make(context.coordinator) }
     func updateUIView(_ view: PlayerLayerView, context: Context) { update(context.coordinator) }
