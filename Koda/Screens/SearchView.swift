@@ -19,7 +19,7 @@ final class SearchModel {
     private(set) var moods: [Mood] = SearchModel.launchMoods
     private var moodsFresh = false
 
-    private static let launchMoods = Snapshot.load([Mood].self, "moods-zh-CN-CN-v1") ?? []
+    private static let launchMoods = prioritizeMandopop(Snapshot.load([Mood].self, "moods-zh-CN-HK-v1") ?? [])
 
     /// Two covers from each mood's own page, for its tile, as Music's category tiles carry art;
     /// asked for as tiles come into view, one page at a time, and kept between launches.
@@ -30,7 +30,7 @@ final class SearchModel {
     @ObservationIgnored private var searchGeneration = 0
     @ObservationIgnored private var runningQuery: String?
     @ObservationIgnored private var runningFilter: SearchFilter?
-    private static let launchCovers = Snapshot.load([String: [Artwork]].self, "mood-covers-zh-CN-CN-v1") ?? [:]
+    private static let launchCovers = Snapshot.load([String: [Artwork]].self, "mood-covers-zh-CN-HK-v1") ?? [:]
 
     func loadCovers(for mood: Mood, music: YouTubeMusic) async {
         guard moodCovers[mood.id] == nil, coversAsked.insert(mood.id).inserted else { return }
@@ -48,19 +48,37 @@ final class SearchModel {
             }
             guard let self, !covers.isEmpty else { return }
             withAnimation(.smooth) { self.moodCovers[mood.id] = covers }
-            Snapshot.save(self.moodCovers, "mood-covers-zh-CN-CN-v1")
+            Snapshot.save(self.moodCovers, "mood-covers-zh-CN-HK-v1")
         }
         coverQueue = task
         await task.value
     }
 
+    /// Promote the existing catalogue category, retaining its server browse target,
+    /// artwork, and the relative order of every other category.
+    private static func prioritizeMandopop(_ moods: [Mood]) -> [Mood] {
+        let titles: Set<String> = [
+            "华语/粤语流行音乐", "华语与粤语流行乐", "华语与粤语流行音乐",
+            "華語與粵語流行樂", "華語與粵語流行音樂", "華語/粵語流行音樂",
+            "Mandopop & cantopop"
+        ]
+        guard let index = moods.firstIndex(where: { mood in
+            titles.contains(mood.title.trimmingCharacters(in: .whitespacesAndNewlines))
+                || mood.title.lowercased() == "mandopop & cantopop"
+        }), index > 0 else { return moods }
+        var ordered = moods
+        let category = ordered.remove(at: index)
+        ordered.insert(category, at: 0)
+        return ordered
+    }
+
     func loadMoods(music: YouTubeMusic) async {
         guard !moodsFresh, let explore = try? await music.explore() else { return }
-        let fresh = explore.moods.filter { $0.browseId != "FEmusic_home" }
+        let fresh = Self.prioritizeMandopop(explore.moods.filter { $0.browseId != "FEmusic_home" })
         guard !fresh.isEmpty else { return }
         moodsFresh = true
         if fresh != moods { moods = fresh }
-        Snapshot.save(fresh, "moods-zh-CN-CN-v1")
+        Snapshot.save(fresh, "moods-zh-CN-HK-v1")
     }
 
     func suggest(music: YouTubeMusic) async {
