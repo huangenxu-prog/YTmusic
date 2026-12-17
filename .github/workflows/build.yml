@@ -27,10 +27,6 @@ jobs:
           swift --version
           xcodebuild -showsdks | grep -i ios
 
-      - name: Test KodaCore
-        working-directory: KodaCore
-        run: swift test
-
       - name: Build unsigned app
         run: |
           # Without pipefail the job passes on tail's exit status even when the build fails.
@@ -77,3 +73,48 @@ jobs:
             iKodaX.ipa.sha256
           retention-days: 30
 
+      # macOS 15 cannot execute a test binary targeting macOS 26. Test the iOS product
+      # on an iOS 26 simulator instead. The IPA above is a candidate until tests pass.
+      - name: Test KodaCore on iOS simulator
+        working-directory: KodaCore
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available --json > /tmp/ikodax-devices.json
+          device=$(python3 - <<'PY'
+          import json, sys
+          devices = json.load(open('/tmp/ikodax-devices.json'))['devices']
+          for runtime, entries in sorted(devices.items(), reverse=True):
+              if 'SimRuntime.iOS-26-' not in runtime:
+                  continue
+              for entry in entries:
+                  if entry.get('isAvailable') and entry['name'].startswith('iPhone'):
+                      print(entry['udid'])
+                      sys.exit(0)
+          sys.exit('No available iOS 26 iPhone simulator')
+          PY
+          )
+          xcodebuild -list -json > /tmp/ikodax-schemes.json
+          scheme=$(python3 - <<'PY'
+          import json, sys
+          data = json.load(open('/tmp/ikodax-schemes.json'))
+          schemes = data.get('workspace', data.get('project', {})).get('schemes', [])
+          for name in ('KodaCore', 'KodaCore-Package'):
+              if name in schemes:
+                  print(name)
+                  sys.exit(0)
+          sys.exit('KodaCore scheme not found: ' + repr(schemes))
+          PY
+          )
+          xcodebuild -scheme "$scheme" -destination "platform=iOS Simulator,id=$device" \\
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/KodaCoreTests.xcresult" \\
+            test 2>&1 | tee "$RUNNER_TEMP/kodacore-tests.log" | tail -n 80
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: KodaCore-test-results-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/KodaCoreTests.xcresult
+            ${{ runner.temp }}/kodacore-tests.log
+          if-no-files-found: ignore
+          retention-days: 14
