@@ -11,6 +11,7 @@ struct RadioView: View {
     @Environment(Library.self) private var library
     @State private var stations = Stations()
     @State private var tuningTaste = false
+    @State private var editingGenres = false
     /// The songs Your Station starts from, worked out when the page shows rather than in its
     /// body, which is drawn again every few seconds while music plays and this ranks every play.
     @State private var yourSeeds: [Song] = []
@@ -64,6 +65,11 @@ struct RadioView: View {
             .sheet(isPresented: $tuningTaste) {
                 OnboardingView(start: .taste, music: app.music, library: library).appEnvironment(app)
             }
+            .sheet(isPresented: $editingGenres, onDismiss: {
+                Task { await app.loadHome(app.home) }
+            }) {
+                OnboardingView(start: .genres, music: app.music, library: library).appEnvironment(app)
+            }
             .task(id: library.recent.first?.id) {
                 let seeds = Taste(library: library, maxSeeds: 8).seeds
                 yourSeeds = seeds.isEmpty ? Array((library.liked + library.taste.songs).prefix(8)) : seeds
@@ -111,7 +117,7 @@ struct RadioView: View {
             }
             if discovery.count >= 3 {
                 let names = Array(discovery.prefix(2).map(\.name))
-                StationCard(id: "discovery", title: "Discovery Station", subtitle: "Like \(names.joined(separator: " and "))", stations: stations) {
+                StationCard(id: "discovery", title: "Discovery Station", subtitle: String(localized: "Like \(ListFormatter.localizedString(byJoining: names))"), stations: stations) {
                     ArtistCollage(artists: Array(discovery.prefix(4)), size: $0)
                 } seeds: { [app, discovery] in
                     await Stations.topSongs(of: Array(discovery.shuffled().prefix(4)), music: app.music)
@@ -155,9 +161,16 @@ struct RadioView: View {
     private var genreStations: some View {
         let genres = library.taste.genres
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Your Genres")
+            HStack {
+                SectionHeader(title: "Your Genres")
+                Spacer()
+                if !genres.isEmpty {
+                    Button("Edit") { editingGenres = true }
+                        .font(.scaled(.subheadline))
+                }
+            }
             if genres.isEmpty {
-                Button("Choose Genres You Like", systemImage: "plus") { tuningTaste = true }
+                Button("Choose Genres You Like", systemImage: "plus") { editingGenres = true }
                     .buttonStyle(.glass)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {

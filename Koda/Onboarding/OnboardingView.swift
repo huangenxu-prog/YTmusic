@@ -3,7 +3,7 @@ import SwiftUI
 
 struct OnboardingView: View {
     enum Start: Identifiable {
-        case taste
+        case taste, genres
         var id: Self { self }
     }
 
@@ -29,6 +29,7 @@ struct OnboardingView: View {
             Group {
                 switch start {
                 case .taste: TasteArtistsPage(taste: taste, next: { path.append(.genres) }, skip: finish)
+                case .genres: TasteGenresPage(taste: taste, next: finish, skip: finish, editingOnly: true)
                 }
             }
             .navigationDestination(for: Page.self) { page in
@@ -44,14 +45,14 @@ struct OnboardingView: View {
                 }
             }
         }
-        .task { await taste.start() }
+        .task { if start == .taste { await taste.start() } }
         .frame(minWidth: Platform.isMac ? 560 : nil, minHeight: Platform.isMac ? 680 : nil)
     }
 
     private func finish() {
         preview.stop()
         // Home was built before these picks; build it again from them.
-        Task { await app.loadHome(app.home) }
+        if start == .taste { Task { await app.loadHome(app.home) } }
         dismiss()
     }
 }

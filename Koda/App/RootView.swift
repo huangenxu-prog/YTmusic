@@ -71,7 +71,7 @@ struct RootView: View {
             await player.warmRestoredSong()
         }
         .playlistPicker(whenOnTop: !showsNowPlaying)
-        .sheet(isPresented: $model.isProfilePresented) { ProfileView().appEnvironment(model) }
+        .sheet(isPresented: $model.isProfilePresented) { SettingsView().appEnvironment(model) }
         .onOpenURL { url in
             if !model.open(url) { model.linkError = "Koda can open links to YouTube and YouTube Music: songs, albums, playlists and artists." }
         }

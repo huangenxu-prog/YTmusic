@@ -8,12 +8,39 @@ struct SettingsView: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var tuningTaste = false
+    @State private var editingProfile = false
+    @State private var confirmSignOut = false
 
     var body: some View {
         @Bindable var player = player
         @Bindable var settings = app.settings
         NavigationStack {
             Form {
+                Section {
+                    Button { editingProfile = true } label: {
+                        HStack(spacing: 14) {
+                            ProfileAvatar(profile: app.roster.active, size: 56)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(app.roster.active.displayName == "Listener" && !app.roster.active.isSignedIn
+                                     ? String(localized: "Listener") : app.roster.active.displayName)
+                                    .font(.scaled(.headline))
+                                    .foregroundStyle(.primary)
+                                Text(app.roster.active.subtitle)
+                                    .font(.scaled(.subheadline))
+                                    .foregroundStyle(app.roster.active.isExpired ? .red : .secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.scaled(.footnote).weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 4)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit Profile")
+                }
+                AccountSection(profile: app.roster.active, confirmSignOut: $confirmSignOut)
                 Section {
                     Toggle(isOn: $player.autoplay) {
                         SettingLabel("Autoplay", systemImage: "infinity", tint: .indigo)
@@ -153,6 +180,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .sheet(isPresented: $editingProfile) {
+                ProfileEditorView(profileID: app.roster.activeID, showsAccount: false).appEnvironment(app)
+            }
             .sheet(isPresented: $tuningTaste) {
                 OnboardingView(start: .taste, music: app.music, library: library).appEnvironment(app)
             }

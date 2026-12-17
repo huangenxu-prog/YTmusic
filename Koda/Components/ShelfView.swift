@@ -33,7 +33,7 @@ struct SectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let strapline {
-                Text(strapline)
+                Text(String(localized: String.LocalizationValue(strapline)))
                     .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)

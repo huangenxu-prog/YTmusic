@@ -141,6 +141,7 @@ struct TasteGenresPage: View {
     let taste: TasteModel
     let next: () -> Void
     let skip: () -> Void
+    var editingOnly = false
 
     var body: some View {
         ScrollView {
@@ -162,11 +163,11 @@ struct TasteGenresPage: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaBar(edge: .bottom) {
-            OnboardingButton(taste.genres.isEmpty ? "Skip Genres" : "Continue", action: next)
+            OnboardingButton(editingOnly ? "Done" : (taste.genres.isEmpty ? "Skip Genres" : "Continue"), action: next)
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Skip Setup", action: skip)
+                if !editingOnly { Button("Skip Setup", action: skip) }
             }
         }
         #if os(iOS)

@@ -4257,6 +4257,50 @@
           }
         }
       }
+    },
+    "Listener": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "听众"
+          }
+        }
+      }
+    },
+    "Like %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "类似%@的音乐"
+          }
+        }
+      }
+    },
+    "Home and your library follow your YouTube Music account. With YouTube history on, songs you play for 15 seconds appear in your history on YouTube Music and shape its recommendations; nothing is sent while Koda's listening history is off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首页及音乐库与 YouTube Music 账号同步。启用 YouTube 播放记录后，播放满 15 秒的歌曲将计入历史并影响推荐；关闭本应用播放历史时不会上传。"
+          }
+        }
+      }
+    },
+    "Sign in to bring your YouTube Music likes, playlists and Home to this profile. Everything already here stays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录后同步 YouTube Music 的收藏、歌单和首页推荐，现有本地数据保留。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

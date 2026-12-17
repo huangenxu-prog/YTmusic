@@ -36,7 +36,7 @@ struct AvatarEditor: View {
     private func row(_ title: String, count: Int, selected: Int, name: ((Int) -> String)? = nil,
                      _ apply: @escaping (inout KodaAvatar, Int) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
+            Text(String(localized: String.LocalizationValue(title)))
                 .font(.scaled(.subheadline).weight(.semibold))
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal) {
@@ -73,6 +73,7 @@ struct AvatarEditor: View {
 /// the iPhone; the Mac's Settings has its own pane with the same parts.
 struct ProfileEditorView: View {
     let profileID: UUID
+    var showsAccount = true
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -138,7 +139,7 @@ struct ProfileEditorView: View {
                 }
             }
 
-            AccountSection(profile: profile, confirmSignOut: $confirmSignOut)
+            if showsAccount { AccountSection(profile: profile, confirmSignOut: $confirmSignOut) }
 
         }
         .navigationTitle("Edit Profile")
@@ -175,7 +176,7 @@ struct ProfileEditorView: View {
 
 /// The profile's YouTube Music account: signing in, the account it is signed in to, and
 /// signing out, which keeps the profile and everything in it on this device.
-private struct AccountSection: View {
+struct AccountSection: View {
     let profile: KodaProfile
     @Binding var confirmSignOut: Bool
     @Environment(AppModel.self) private var app
@@ -207,8 +208,8 @@ private struct AccountSection: View {
             Text("Account")
         } footer: {
             Text(profile.isSignedIn
-                 ? "Home and your library follow your YouTube Music account. With YouTube history on, songs you play for 15 seconds appear in your history on YouTube Music and shape its recommendations; nothing is sent while Koda's listening history is off."
-                 : "Sign in to bring your YouTube Music likes, playlists and Home to this profile. Everything already here stays.")
+                 ? String(localized: "Home and your library follow your YouTube Music account. With YouTube history on, songs you play for 15 seconds appear in your history on YouTube Music and shape its recommendations; nothing is sent while Koda's listening history is off.")
+                 : String(localized: "Sign in to bring your YouTube Music likes, playlists and Home to this profile. Everything already here stays."))
         }
         .confirmationDialog("Sign out of YouTube Music?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive) { app.signOut(profile.id) }
