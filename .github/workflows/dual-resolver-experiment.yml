@@ -1,7 +1,7 @@
-name: YTmusic dual resolver experiment
+name: YTmusic approved response parser experiment
 on:
   push:
-    branches: [experiment/dual-resolver]
+    branches: [experiment/approved-response-parser]
   workflow_dispatch:
     inputs:
       exact_video_id:
@@ -11,11 +11,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: dual-resolver-experiment-${{ github.ref }}
+  group: approved-response-parser-experiment-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   compare:
-    if: github.ref == 'refs/heads/experiment/dual-resolver'
+    if: github.ref == 'refs/heads/experiment/approved-response-parser'
     runs-on: macos-26
     timeout-minutes: 35
     steps:

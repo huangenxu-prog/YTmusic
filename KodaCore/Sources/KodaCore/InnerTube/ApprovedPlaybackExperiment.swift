@@ -1,15 +1,20 @@
 import Foundation
-import YouTubeKit
 
-/// Experimental only. Never ask a second resolver to retry a refusal, a
-/// missing playback grant, or a URL the primary response did not offer.
+/// Experimental format compatibility using only the original approved response.
+/// Normalize container metadata without issuing another resolver request.
 enum ApprovedPlaybackExperiment {
     static func approvedCandidates(_ response: JSON, videoId: String, now: Date) -> [ResolvedStream] {
         guard response["playabilityStatus"]["status"].string == "OK",
               response["videoDetails"]["videoId"].string == videoId else { return [] }
-        return response["streamingData"]["formats"].array.compactMap { format in
-            let mime = format["mimeType"].string ?? ""
-            guard mime.lowercased().hasPrefix("audio/mp4"),
+        let streams = response["streamingData"]
+        let formats = streams["adaptiveFormats"].array + streams["formats"].array
+        return formats.compactMap { format in
+            let mime = (format["mimeType"].string ?? "").split(separator: ";").map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }
+            guard mime.first == "audio/mp4",
+                  mime.dropFirst().contains(where: { $0.hasPrefix("codecs=") && $0.contains("mp4a.") && !$0.contains(",") }),
+                  !format["audioTrack"].exists || format["audioTrack"]["audioIsDefault"].bool == true,
                   let value = format["url"].nonEmpty, let url = URL(string: value),
                   url.scheme == "https", let host = url.host, host.hasSuffix(".googlevideo.com"),
                   url.user == nil, url.password == nil,
@@ -27,27 +32,7 @@ enum ApprovedPlaybackExperiment {
         }
     }
 
-    static func resolve(
-        _ response: JSON, videoId: String,
-        reference: @Sendable (String) async throws -> Set<URL> = { id in
-            let streams = try await YouTube(videoID: id, methods: [.local]).streams
-            return Set(streams.filter {
-                $0.includesAudioTrack && !$0.includesVideoTrack && $0.isNativelyPlayable
-            }.map(\.url))
-        }
-    ) async throws -> ResolvedStream? {
-        let candidates = approvedCandidates(response, videoId: videoId, now: Date())
-        guard !candidates.isEmpty else { return nil }
-        do {
-            try Task.checkCancellation()
-            let confirmed = try await reference(videoId)
-            try Task.checkCancellation()
-            return candidates.first { confirmed.contains($0.url) && $0.isFresh() }
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            try Task.checkCancellation()
-            return nil
-        }
+    static func resolve(_ response: JSON, videoId: String, now: Date = Date()) -> ResolvedStream? {
+        approvedCandidates(response, videoId: videoId, now: now).first
     }
 }

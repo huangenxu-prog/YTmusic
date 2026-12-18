@@ -164,7 +164,7 @@ actor StreamResolver {
         let choices: Choices
         if let stream = Self.pickAudio(root, videoId: videoId) {
             choices = Choices(best: stream, light: Self.pickAudio(root, videoId: videoId, quality: .dataSaver) ?? stream)
-        } else if let stream = try await ApprovedPlaybackExperiment.resolve(root, videoId: videoId) {
+        } else if let stream = ApprovedPlaybackExperiment.resolve(root, videoId: videoId) {
             guard await servesLastByte(stream) == true else {
                 throw MusicError.unplayable("No playable audio")
             }
