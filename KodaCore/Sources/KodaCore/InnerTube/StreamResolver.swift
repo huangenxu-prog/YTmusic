@@ -38,11 +38,16 @@ actor StreamResolver {
     private let session: URLSession
     private let identity: VisitorIdentity
     /// Both formats come from one `/player` answer, so both are kept and either is served.
-    private struct Choices {
+    struct Choices {
         var best: ResolvedStream
         var light: ResolvedStream
 
         func pick(_ quality: StreamQuality) -> ResolvedStream { quality == .high ? best : light }
+
+        func freshPick(_ quality: StreamQuality, at now: Date = Date()) -> ResolvedStream? {
+            let stream = pick(quality)
+            return stream.isFresh(at: now) ? stream : nil
+        }
     }
 
     private var cache: [String: Choices] = [:]
@@ -55,8 +60,20 @@ actor StreamResolver {
     }
 
     func resolve(_ videoId: String, quality: StreamQuality = .high) async throws -> ResolvedStream {
-        if let cached = cache[videoId], cached.best.isFresh() { return cached.pick(quality) }
-        if let running = inFlight[videoId] { return try await running.value.pick(quality) }
+        if let cached = cache[videoId] {
+            if let stream = cached.freshPick(quality) {
+                trace("stream resolver: cache hit; expiry known=\(stream.expiresAt != nil)")
+                return stream
+            }
+            trace("stream resolver: cached requested rendition expired or near expiry")
+        } else {
+            trace("stream resolver: cache miss")
+        }
+        if let running = inFlight[videoId] {
+            trace("stream resolver: joining existing request")
+            return try await running.value.pick(quality)
+        }
+        trace("stream resolver: requesting a new playback response")
         let task = Task { try await self.fetch(videoId) }
         inFlight[videoId] = task
         defer { inFlight[videoId] = nil }
@@ -132,12 +149,18 @@ actor StreamResolver {
     private func attempt(_ videoId: String, token: String) async throws -> Attempt {
         let root = try await player(videoId, token: token)
         let status = root["playabilityStatus"]["status"].string ?? ""
-        if status == "LOGIN_REQUIRED" { return .refused }
+        if status == "LOGIN_REQUIRED" {
+            trace("stream resolver: upstream login required")
+            return .refused
+        }
         if !status.isEmpty, status != "OK" {
             throw MusicError.unplayable(root["playabilityStatus"]["reason"].nonEmpty)
         }
         // OK without streamingData is the bot check's other signature.
-        guard root["streamingData"].exists else { return .refused }
+        guard root["streamingData"].exists else {
+            trace("stream resolver: upstream did not provide streaming data")
+            return .refused
+        }
         let choices: Choices
         if let stream = Self.pickAudio(root, videoId: videoId) {
             choices = Choices(best: stream, light: Self.pickAudio(root, videoId: videoId, quality: .dataSaver) ?? stream)
@@ -154,7 +177,9 @@ actor StreamResolver {
         let stream = choices.best
         if await identity.isVetted(token) { return .stream(choices) }
         switch await servesLastByte(stream) {
-        case .some(false): return .refused
+        case .some(false):
+            trace("stream resolver: upstream refused the audio range request")
+            return .refused
         case .some(true): await identity.markVetted(token)
         case .none: break
         }

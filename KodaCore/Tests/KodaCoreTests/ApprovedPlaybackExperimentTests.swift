@@ -54,4 +54,23 @@ import Testing
         #expect(result?.url == url)
         #expect(result?.itag == 140)
     }
+
+    @Test func freshnessUsesTheRequestedRendition() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let url = try #require(URL(string: supplied))
+        let best = ResolvedStream(videoId: song, url: url, userAgent: "",
+            itag: 140, contentLength: nil, duration: nil, loudnessDb: nil,
+            expiresAt: now.addingTimeInterval(1_200))
+        var light = best
+        light.isDataSaver = true
+        light.expiresAt = now.addingTimeInterval(-1)
+        let choices = StreamResolver.Choices(best: best, light: light)
+        #expect(choices.freshPick(.high, at: now) == best)
+        #expect(choices.freshPick(.dataSaver, at: now) == nil)
+
+        light.expiresAt = now.addingTimeInterval(600)
+        #expect(StreamResolver.Choices(best: best, light: light).freshPick(.dataSaver, at: now) == nil)
+        light.expiresAt = now.addingTimeInterval(601)
+        #expect(StreamResolver.Choices(best: best, light: light).freshPick(.dataSaver, at: now) == light)
+    }
 }
