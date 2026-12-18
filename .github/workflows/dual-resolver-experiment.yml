@@ -3,6 +3,11 @@ on:
   push:
     branches: [experiment/dual-resolver]
   workflow_dispatch:
+    inputs:
+      exact_video_id:
+        description: Optional authorized recording for a same-run playback comparison
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -15,6 +20,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Select Xcode 26.6
         run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
       - name: Check fallback admission and regression fixtures
@@ -25,3 +32,31 @@ jobs:
           xcodebuild -project Koda.xcodeproj -scheme Koda -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Compare muted playback on the same runner
+        env:
+          EXACT_INPUT: ${{ inputs.exact_video_id }}
+          CONTROL_VIDEO: J7p4bzqLvCw
+        run: |
+          set -euo pipefail
+          id="${EXACT_INPUT:-$CONTROL_VIDEO}"
+          [[ "$id" =~ ^[A-Za-z0-9_-]{11}$ ]]
+          base="$RUNNER_TEMP/ytmusic-baseline"
+          git worktree add --detach "$base" 7d3822785de7d22140ade734ebd0db6744c7f857
+          cp KodaCore/Tests/KodaCoreTests/ExactPlaybackProbe.swift "$base/KodaCore/Tests/KodaCoreTests/"
+          probe() {
+            local folder="$1" log="$2"
+            (cd "$folder" && env -u KODA_TRACE KODA_EXACT_PLAYBACK=1 KODA_EXACT_VIDEO="$id" swift test --filter ExactPlaybackProbe > "$log" 2>&1)
+            local verdict
+            verdict="$(grep -m1 '^KODA_EXACT_RESULT=' "$log" | cut -d= -f2)"
+            [[ "$verdict" =~ ^(audio-advanced|upstream-refused|player-failed|failed-before-audio|player-timeout|resolver-timeout)$ ]]
+            printf '%s' "$verdict"
+          }
+          baseline="$(probe "$base/KodaCore" "$RUNNER_TEMP/exact-baseline.log")"
+          printf 'Baseline: %s\n' "$baseline"
+          if [[ "$baseline" == upstream-refused ]]; then
+            echo 'Experiment skipped: upstream refused the baseline request'
+          else
+            variant="$(probe "$GITHUB_WORKSPACE/KodaCore" "$RUNNER_TEMP/exact-experiment.log")"
+            printf 'Experiment: %s\n' "$variant"
+          fi
