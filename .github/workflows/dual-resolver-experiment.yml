@@ -1,0 +1,27 @@
+name: YTmusic dual resolver experiment
+on:
+  push:
+    branches: [experiment/dual-resolver]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dual-resolver-experiment-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/experiment/dual-resolver'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+      - name: Check fallback admission and regression fixtures
+        working-directory: KodaCore
+        run: swift test
+      - name: Compile iOS experiment without packaging
+        run: |
+          xcodebuild -project Koda.xcodeproj -scheme Koda -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build

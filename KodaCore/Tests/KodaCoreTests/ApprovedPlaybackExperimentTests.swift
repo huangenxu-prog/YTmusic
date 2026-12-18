@@ -1,0 +1,57 @@
+import Foundation
+import Testing
+@testable import KodaCore
+
+@Suite struct ApprovedPlaybackExperimentTests {
+    let song = "fixture-song"
+    let supplied = "https://r1.googlevideo.com/videoplayback?expire=4102444800"
+    func response(status: String = "OK", id: String = "fixture-song", location: String? = nil) throws -> JSON {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "playabilityStatus": ["status": status],
+            "videoDetails": ["videoId": id, "lengthSeconds": 240],
+            "streamingData": ["formats": [[
+                "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "itag": 140,
+                "contentLength": "32000", "url": location ?? supplied,
+            ]]],
+        ])
+        return try JSON(data: data)
+    }
+
+    actor Probe {
+        private(set) var calls = 0
+        func resolve(_ url: URL) -> Set<URL> { calls += 1; return [url] }
+    }
+
+    @Test func explicitDenialAndWrongSongNeverRunTheAlternate() async throws {
+        let probe = Probe(), target = try #require(URL(string: supplied))
+        for (status, id) in [("LOGIN_REQUIRED", song), ("UNPLAYABLE", song), ("", song), ("OK", "other-song")] {
+            let result = try await ApprovedPlaybackExperiment.resolve(response(status: status, id: id), videoId: song) { _ in
+                await probe.resolve(target)
+            }
+            #expect(result == nil)
+        }
+        #expect(await probe.calls == 0)
+    }
+
+    @Test func staleOrUnapprovedURLsAreRejected() async throws {
+        let probe = Probe(), other = try #require(URL(string: "https://r2.googlevideo.com/another?a=1"))
+        let expired = try response(location: "https://r1.googlevideo.com/videoplayback?expire=1")
+        let expiredResult = try await ApprovedPlaybackExperiment.resolve(expired, videoId: song) { _ in
+            await probe.resolve(other)
+        }
+        #expect(expiredResult == nil)
+        #expect(await probe.calls == 0)
+        let mismatch = try await ApprovedPlaybackExperiment.resolve(response(), videoId: song) { _ in
+            await probe.resolve(other)
+        }
+        #expect(mismatch == nil)
+        #expect(await probe.calls == 1)
+    }
+
+    @Test func referenceMayConfirmOnlyTheOriginalRendition() async throws {
+        let url = try #require(URL(string: supplied))
+        let result = try await ApprovedPlaybackExperiment.resolve(response(), videoId: song) { _ in [url] }
+        #expect(result?.url == url)
+        #expect(result?.itag == 140)
+    }
+}

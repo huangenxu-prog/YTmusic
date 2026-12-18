@@ -138,10 +138,20 @@ actor StreamResolver {
         }
         // OK without streamingData is the bot check's other signature.
         guard root["streamingData"].exists else { return .refused }
-        guard let stream = Self.pickAudio(root, videoId: videoId) else {
+        let choices: Choices
+        if let stream = Self.pickAudio(root, videoId: videoId) {
+            choices = Choices(best: stream, light: Self.pickAudio(root, videoId: videoId, quality: .dataSaver) ?? stream)
+        } else if let stream = try await ApprovedPlaybackExperiment.resolve(root, videoId: videoId) {
+            guard await servesLastByte(stream) == true else {
+                throw MusicError.unplayable("No playable audio")
+            }
+            // The alternative validates one originally offered AAC rendition.
+            // Leave its quality metadata intact; never mark it as Data Saver.
+            return .stream(Choices(best: stream, light: stream))
+        } else {
             throw MusicError.unplayable("No playable audio")
         }
-        let choices = Choices(best: stream, light: Self.pickAudio(root, videoId: videoId, quality: .dataSaver) ?? stream)
+        let stream = choices.best
         if await identity.isVetted(token) { return .stream(choices) }
         switch await servesLastByte(stream) {
         case .some(false): return .refused

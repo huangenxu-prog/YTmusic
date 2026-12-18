@@ -7,8 +7,11 @@ let package = Package(
     products: [
         .library(name: "KodaCore", targets: ["KodaCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/alexeichhorn/YouTubeKit.git", exact: "0.4.12"),
+    ],
     targets: [
-        .target(name: "KodaCore"),
+        .target(name: "KodaCore", dependencies: [.product(name: "YouTubeKit", package: "YouTubeKit")]),
         .testTarget(
             name: "KodaCoreTests",
             dependencies: ["KodaCore"],

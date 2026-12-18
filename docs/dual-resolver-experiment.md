@@ -1,0 +1,6 @@
+# Experimental resolver comparison (not for main)
+
+- Control is the existing YTmusic resolver and player; no player/UI change.
+- Test arm uses YouTubeKit 0.4.12 locally only, with no proxies, OAuth, or remote service. Only considered after the primary reply says OK for the exact song and offers a direct, unexpired AAC rendition the primary formatter did not recognize. The reference must confirm exactly the URL already in the reply and the original host must serve the range. No reference lookup for LOGIN_REQUIRED, UNPLAYABLE, missing approval, network errors, or an existing stream; no backup URL is substituted for a refusal.
+- Offline fixtures verify denial, wrong song, expiry and URL identity. Signature-decoding or token-changing behavior is not added to the app. Run macOS CI first; the branch workflow compiles only and does not publish or export an IPA.
+- Actual acceptance still requires same-device, same-network playback: several normally playable controls plus previously failed songs, recording whether a failure is a refusal, unsupported authorized format, or a genuine media start. Require advancing audio, not just a resolved URL. If no improvement on affected authorized music, discard the branch; do not ship or merge.
