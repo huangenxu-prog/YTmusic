@@ -21,7 +21,7 @@ public struct AccountKeychain: AccountCookieStore {
     let directory: URL
 
     /// - Parameter directory: where the stand-in files go when the Keychain refuses.
-    public init(service: String = "com.huangenxu.ytmusic.youtube", directory: URL) {
+    public init(service: String = "com.huangenxu.ytmusic.diagnostics.youtube", directory: URL) {
         self.service = service
         self.directory = directory
     }

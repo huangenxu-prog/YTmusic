@@ -23,10 +23,10 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// `ytmusic://open?url=<the link>`.
+    /// `ytmusicdiagnostics://open?url=<the link>`.
     private static func handoff(for link: URL) -> URL? {
         var components = URLComponents()
-        components.scheme = "ytmusic"
+        components.scheme = "ytmusicdiagnostics"
         components.host = "open"
         components.queryItems = [URLQueryItem(name: "url", value: link.absoluteString)]
         return components.url

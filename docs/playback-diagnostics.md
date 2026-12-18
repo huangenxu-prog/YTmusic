@@ -1,0 +1,4 @@
+# YTmusic Playback Diagnostics (iPhone)
+Separate install and separate storage, scheme, app group and keychain service; minimum iOS requirements unchanged. Built from the current production source as a separate branch. No alternate resolver, proxy, account login requirement, telemetry collection or uploads. Audio reports the first failing stage instead of attempting to retry, reset identity or jump to another song. Only the stage and numeric HTTP codes are shown; identifiers, URLs and tokens are not included in diagnostic messages.
+
+Open the diagnostic app, use the normal search/share path for the exact song, tap Play once. If it fails, share the R1–R7 or P1–P2 code displayed by the playback screen. If it plays, note whether the current normal app still fails on the same recording and network. The app is a diagnostic, not a playback fix.

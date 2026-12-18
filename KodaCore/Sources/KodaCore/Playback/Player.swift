@@ -633,19 +633,10 @@ public final class Player {
     }
 
     private func handleLoadFailure(_ error: Error, for item: QueueItem) {
-        switch error as? MusicError {
-        case .unplayable:
-            // A verdict on this video; the rest of the queue is fine.
-            skipBroken(item, message: "This song isn't available")
-        case .botCheck:
-            phase = .failed("YouTube is refusing playback right now. Try again in a little while.")
-            isBuffering = false
-            wantsToPlay = false
-        default:
-            phase = .failed("Couldn't load this song. Check your connection and try again.")
-            isBuffering = false
-            wantsToPlay = false
-        }
+        guard queue.current?.id == item.id else { return }
+        phase = .failed(PlaybackDiagnostic.message(for: error))
+        isBuffering = false
+        wantsToPlay = false
         updateNowPlaying()
     }
 
@@ -1456,25 +1447,16 @@ public final class Player {
         return reached < end - 2
     }
 
-    /// A stream refused mid-play is usually a refused identity: retry once from
-    /// the same spot with a fresh one, and skip the song if it fails again.
-    private func recover(_ id: UUID, at seconds: TimeInterval) {
-        guard let current = queue.current, current.id == id else { return }
-        // Silence whatever AVQueuePlayer moved on to while this one reloads.
+    /// Preserve the first native playback failure on screen in the diagnostic build.
+    private func recover(_ id: UUID, at _: TimeInterval) {
+        guard queue.current?.id == id else { return }
+        let code = avPlayer.currentItem?.errorLog()?.events.last?.errorStatusCode
         avPlayer.pause()
-        guard retried.insert(id).inserted else {
-            skipBroken(current, message: "This song stopped loading")
-            return
-        }
         generation += 1
-        let token = generation
-        // A whole file that fails to play is damaged; it is fetched again rather than retried.
-        if audioStore?.entry(current.song.id)?.isComplete == true { audioStore?.discard(current.song.id) }
-        Task {
-            await music.streamFailed(current.song.id)
-            guard token == generation, queue.current?.id == id else { return }
-            loadCurrent(at: seconds)
-        }
+        wantsToPlay = false
+        isBuffering = false
+        phase = .failed(PlaybackDiagnostic.mediaFailure(httpStatus: code))
+        updateNowPlaying()
     }
 
     private func sampleTime() {

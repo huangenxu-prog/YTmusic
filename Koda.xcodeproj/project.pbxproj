@@ -427,7 +427,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Koda-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+				INFOPLIST_KEY_CFBundleDisplayName = "YTmusic 诊断";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -444,7 +444,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.diagnostics;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -472,7 +472,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Koda-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+				INFOPLIST_KEY_CFBundleDisplayName = "YTmusic 诊断";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -489,7 +489,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.diagnostics;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -514,7 +514,7 @@
 				DEVELOPMENT_TEAM = 8VC8P8Y34N;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "KodaWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+				INFOPLIST_KEY_CFBundleDisplayName = "YTmusic 诊断";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -522,7 +522,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.Widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.diagnostics.Widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -548,7 +548,7 @@
 				DEVELOPMENT_TEAM = 8VC8P8Y34N;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "KodaWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+				INFOPLIST_KEY_CFBundleDisplayName = "YTmusic 诊断";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -556,7 +556,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.Widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.diagnostics.Widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -582,7 +582,7 @@
 				DEVELOPMENT_TEAM = 8VC8P8Y34N;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "KodaShare-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+				INFOPLIST_KEY_CFBundleDisplayName = "YTmusic 诊断";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -590,7 +590,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.Share;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.diagnostics.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -616,7 +616,7 @@
 				DEVELOPMENT_TEAM = 8VC8P8Y34N;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "KodaShare-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+				INFOPLIST_KEY_CFBundleDisplayName = "YTmusic 诊断";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -624,7 +624,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.Share;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.diagnostics.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;

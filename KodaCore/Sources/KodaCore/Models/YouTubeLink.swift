@@ -20,7 +20,7 @@ public enum YouTubeLink: Equatable, Sendable {
         var path = parts.path.split(separator: "/").map(String.init)
 
         switch scheme {
-        case "koda", "ikodax", "ytmusic":
+        case "koda", "ikodax", "ytmusicdiagnostics":
             // koda://watch?v=… puts the first word in the host.
             if !host.isEmpty { path.insert(host, at: 0) }
         case "http", "https":
@@ -73,7 +73,7 @@ public enum YouTubeLink: Equatable, Sendable {
     /// The link inside one Koda's share extension handed over (`koda://open?url=<the link>`),
     /// or `url` itself.
     public static func unwrapped(_ url: URL) -> URL {
-        guard let scheme = url.scheme?.lowercased(), ["koda", "ikodax", "ytmusic"].contains(scheme), url.host()?.lowercased() == "open",
+        guard let scheme = url.scheme?.lowercased(), ["koda", "ikodax", "ytmusicdiagnostics"].contains(scheme), url.host()?.lowercased() == "open",
               let inner = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value,
               let link = URL(string: inner) else { return url }
         return link

@@ -7,8 +7,8 @@ import SwiftUI
 /// The folder the app and its widgets share, when this build has one.
 ///
 /// iPhone: an App Group. Koda ships unsigned and is signed by whoever installs it. AltStore and
-/// SideStore sign with the installer's own Apple ID, which can't own `group.com.huangenxu.ytmusic`, so they
-/// make a group of their own (`group.com.huangenxu.ytmusic.<team>`) and write the names they used into each
+/// SideStore sign with the installer's own Apple ID, which can't own `group.com.huangenxu.ytmusic.diagnostics`, so they
+/// make a group of their own (`group.com.huangenxu.ytmusic.diagnostics.<team>`) and write the names they used into each
 /// bundle's Info.plist as `ALTAppGroups`. A build signed without any group gets nil here, and the
 /// widgets fall back to what they can do alone.
 ///
@@ -18,7 +18,7 @@ import SwiftUI
 /// (`KodaWidgets-macOS.entitlements`). The path is built from the real home folder: inside the
 /// sandbox `NSHomeDirectory()` is the widget's container.
 nonisolated enum SharedContainer {
-    static let group = "group.com.huangenxu.ytmusic"
+    static let group = "group.com.huangenxu.ytmusic.diagnostics"
 
     static let directory: URL? = {
         #if os(macOS)

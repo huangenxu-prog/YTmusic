@@ -113,38 +113,33 @@ actor StreamResolver {
     private func fetch(_ videoId: String) async throws -> Choices {
         guard let token = await identity.current() else { throw MusicError.network }
         switch try await attempt(videoId, token: token) {
-        case .stream(let stream):
-            return stream
-        case .refused:
-            guard let fresh = await identity.replace(token), fresh != token else { throw MusicError.botCheck }
-            switch try await attempt(videoId, token: fresh) {
-            case .stream(let stream): return stream
-            case .refused: throw MusicError.botCheck
-            }
+        case .stream(let stream): return stream
+        // Diagnose the first failure; do not rotate identity or try another source.
+        case .refused(let stage): throw stage
         }
     }
 
     private enum Attempt {
         case stream(Choices)
-        case refused
+        case refused(PlaybackDiagnostic)
     }
 
     private func attempt(_ videoId: String, token: String) async throws -> Attempt {
         let root = try await player(videoId, token: token)
         let status = root["playabilityStatus"]["status"].string ?? ""
-        if status == "LOGIN_REQUIRED" { return .refused }
+        if status == "LOGIN_REQUIRED" { return .refused(.loginRequired) }
         if !status.isEmpty, status != "OK" {
-            throw MusicError.unplayable(root["playabilityStatus"]["reason"].nonEmpty)
+            throw PlaybackDiagnostic.contentUnavailable
         }
         // OK without streamingData is the bot check's other signature.
-        guard root["streamingData"].exists else { return .refused }
+        guard root["streamingData"].exists else { return .refused(.noStreamingData) }
         guard let stream = Self.pickAudio(root, videoId: videoId) else {
-            throw MusicError.unplayable("No playable audio")
+            throw PlaybackDiagnostic.noSupportedAudio
         }
         let choices = Choices(best: stream, light: Self.pickAudio(root, videoId: videoId, quality: .dataSaver) ?? stream)
         if await identity.isVetted(token) { return .stream(choices) }
         switch await servesLastByte(stream) {
-        case .some(false): return .refused
+        case .some(false): return .refused(.audioRangeDenied)
         case .some(true): await identity.markVetted(token)
         case .none: break
         }
