@@ -33,6 +33,22 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
+      - name: Package experimental unsigned IPA
+        run: |
+          rm -rf Payload YTmusic-multisource.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Koda.app Payload/
+          zip -qry YTmusic-multisource.ipa Payload
+          shasum -a 256 YTmusic-multisource.ipa > YTmusic-multisource.ipa.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTmusic-multisource-${{ github.sha }}
+          path: |
+            YTmusic-multisource.ipa
+            YTmusic-multisource.ipa.sha256
+          retention-days: 14
+
       - name: Compare muted playback on the same runner
         env:
           EXACT_INPUT: ${{ inputs.exact_video_id }}

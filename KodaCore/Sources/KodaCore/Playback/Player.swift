@@ -751,7 +751,8 @@ public final class Player {
         let stream = streamRewriter?(original) ?? original
         let asset: AVURLAsset
         // A Data Saver stream isn't kept: the song's file should be the best it can be.
-        if !stream.url.isFileURL, cachesWhileStreaming, !stream.isDataSaver, streamRewriter == nil, let audioStore,
+        if !stream.url.isFileURL, !stream.isMuxed, cachesWhileStreaming, !stream.isDataSaver,
+           streamRewriter == nil, let audioStore,
            let loader = CachingLoader(stream: stream, song: song, store: audioStore) {
             asset = loader.makeAsset()
         } else {

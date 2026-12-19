@@ -200,6 +200,9 @@ public final class Downloads {
             if store.entry(id)?.isComplete == true { break }
             do {
                 let stream = try await music.stream(for: id, quality: quality)
+                guard !stream.isMuxed else {
+                    throw MusicError.unplayable("Audio-only stream unavailable for download")
+                }
                 store.prepare(stream, song: song)
                 // Without its length the file can't be laid out; a later answer may have it.
                 guard stream.contentLength != nil else { throw MusicError.network }

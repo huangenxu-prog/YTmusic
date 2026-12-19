@@ -14,6 +14,8 @@ public struct ResolvedStream: Sendable, Equatable {
     public var expiresAt: Date?
     /// The lighter format Data Saver picked: never kept as the song's file, which should be the best one.
     public var isDataSaver = false
+    /// A progressive MP4 used only as the last playback fallback when no audio-only URL exists.
+    public var isMuxed = false
 
     func isFresh(at now: Date = Date()) -> Bool {
         guard let expiresAt else { return true }
@@ -227,9 +229,9 @@ actor StreamResolver {
             }
             let status = root["playabilityStatus"]["status"].string ?? ""
             guard status == "OK", root["streamingData"].exists,
-                  let best = Self.pickAudio(root, videoId: videoId, client: client)
+                  let best = Self.pickAudio(root, videoId: videoId, client: client, allowMuxed: true)
             else { continue }
-            let light = Self.pickAudio(root, videoId: videoId, quality: .dataSaver, client: client) ?? best
+            let light = Self.pickAudio(root, videoId: videoId, quality: .dataSaver, client: client, allowMuxed: true) ?? best
             trace("stream resolver: native fallback \(client.name)")
             return Choices(best: best, light: light)
         }
@@ -300,16 +302,26 @@ actor StreamResolver {
     /// lightest. AVPlayer cannot play the Opus/WebM formats, so they are never candidates.
     static func pickAudio(
         _ root: JSON, videoId: String, quality: StreamQuality = .high,
-        client: Clients.PlayerClient = Clients.visionOS
+        client: Clients.PlayerClient = Clients.visionOS, allowMuxed: Bool = false
     ) -> ResolvedStream? {
-        let formats = root["streamingData"]["adaptiveFormats"].array.filter {
+        let audioFormats = root["streamingData"]["adaptiveFormats"].array.filter {
             let mime = $0["mimeType"].string ?? ""
             return mime.hasPrefix("audio/mp4") && $0["url"].nonEmpty != nil
         }
         // A dubbed video carries several audio tracks; keep the default one.
-        let originals = formats.filter { $0["audioTrack"]["audioIsDefault"].bool == true }
-        let candidates = originals.isEmpty ? formats.filter { !$0["audioTrack"].exists } : originals
-        let pool = candidates.isEmpty ? formats : candidates
+        let originals = audioFormats.filter { $0["audioTrack"]["audioIsDefault"].bool == true }
+        let candidates = originals.isEmpty ? audioFormats.filter { !$0["audioTrack"].exists } : originals
+        var pool = candidates.isEmpty ? audioFormats : candidates
+        var muxed = false
+        if pool.isEmpty, allowMuxed {
+            // ANDROID_VR sometimes exposes only progressive itag 18. It still
+            // contains a native AAC track and AVPlayer can play it directly.
+            pool = root["streamingData"]["formats"].array.filter {
+                let mime = $0["mimeType"].string ?? ""
+                return mime.hasPrefix("video/mp4") && $0["url"].nonEmpty != nil
+            }
+            muxed = !pool.isEmpty
+        }
         let byBitrate: (JSON, JSON) -> Bool = { ($0["bitrate"].int ?? 0) < ($1["bitrate"].int ?? 0) }
         guard let best = quality == .high ? pool.max(by: byBitrate) : pool.min(by: byBitrate),
               let url = best["url"].string.flatMap(URL.init(string:)) else { return nil }
@@ -321,11 +333,13 @@ actor StreamResolver {
             url: url,
             userAgent: client.userAgent,
             itag: best["itag"].int ?? 0,
-            contentLength: best["contentLength"].string.flatMap { Int64($0) },
+            // The cache is audio-only; a muxed fallback goes straight to AVPlayer.
+            contentLength: muxed ? nil : best["contentLength"].string.flatMap { Int64($0) },
             duration: durationMs.map { $0 / 1000 } ?? root["videoDetails"]["lengthSeconds"].double,
             loudnessDb: best["loudnessDb"].double,
             expiresAt: expire,
-            isDataSaver: quality == .dataSaver)
+            isDataSaver: quality == .dataSaver,
+            isMuxed: muxed)
     }
 
     private static func nonce(_ length: Int) -> String {

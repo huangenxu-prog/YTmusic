@@ -30,6 +30,26 @@ import Testing
         #expect(stream.itag == 140)
     }
 
+    @Test func nativeFallbackMayUseProgressiveMP4() throws {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "videoDetails": ["lengthSeconds": 180],
+            "streamingData": ["formats": [[
+                "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"",
+                "itag": 18, "bitrate": 500000, "contentLength": "9000",
+                "approxDurationMs": "180000",
+                "url": "https://r1.googlevideo.com/videoplayback?expire=4102444800&c=ANDROID_VR",
+            ]]],
+        ])
+        let root = try JSON(data: data)
+        #expect(StreamResolver.pickAudio(root, videoId: "song", client: Clients.androidVR) == nil)
+        let fallback = try #require(StreamResolver.pickAudio(
+            root, videoId: "song", client: Clients.androidVR, allowMuxed: true
+        ))
+        #expect(fallback.itag == 18)
+        #expect(fallback.isMuxed)
+        #expect(fallback.contentLength == nil)
+    }
+
     @Test func rangeProbeReadsWholeObjectLength() throws {
         let url = URL(string: "https://example.com")!
         let response = try #require(HTTPURLResponse(
