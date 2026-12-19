@@ -1,0 +1,51 @@
+name: YTmusic Lily candidate
+on:
+  push:
+    branches: [rebuild/lily-ui]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lily-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct pinned source and verify frozen playback core
+        run: bash materialize.sh
+      - name: Archive corresponding source
+        run: tar --exclude=.git -czf YTmusic-2.0.0-source.tar.gz lily-source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTmusic-2.0.0-source
+          path: YTmusic-2.0.0-source.tar.gz
+      - name: Select upstream toolchain
+        run: |
+          set -euo pipefail
+          test -d /Applications/Xcode_27.2.app/Contents/Developer || {
+            echo "::error::Lily requires Xcode 27.2; this runner does not have it."
+            ls /Applications | grep Xcode || true
+            exit 1
+          }
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version
+      - name: Build candidate
+        working-directory: lily-source
+        run: |
+          set -euo pipefail
+          CI= zsh scripts/build-ipa.sh
+          mv build/Lily.ipa build/YTmusic-2.0.0.ipa
+          cd build
+          shasum -a 256 YTmusic-2.0.0.ipa > YTmusic-2.0.0.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTmusic-2.0.0-Lily-candidate
+          path: |
+            lily-source/build/YTmusic-2.0.0.ipa
+            lily-source/build/YTmusic-2.0.0.ipa.sha256
+      - name: Upstream package tests
+        working-directory: lily-source/Packages/YTMKit
+        run: swift test --disable-index-store -debug-info-format none --disable-xctest

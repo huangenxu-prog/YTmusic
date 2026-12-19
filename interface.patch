@@ -1,0 +1,943 @@
+diff --git a/App/Resources/AppIcon.icon/Assets/glow.svg b/App/Resources/AppIcon.icon/Assets/glow.svg
+deleted file mode 100644
+index 2d359be..0000000
+--- a/App/Resources/AppIcon.icon/Assets/glow.svg
++++ /dev/null
+@@ -1,9 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+-  <defs>
+-    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="512" cy="460" r="460">
+-      <stop offset="0" stop-color="#C45AD8" stop-opacity="0.16"/>
+-      <stop offset="1" stop-color="#C45AD8" stop-opacity="0"/>
+-    </radialGradient>
+-  </defs>
+-  <rect width="1024" height="1024" fill="url(#glow)"/>
+-</svg>
+diff --git a/App/Resources/AppIcon.icon/Assets/lily.svg b/App/Resources/AppIcon.icon/Assets/lily.svg
+deleted file mode 100644
+index f223bea..0000000
+--- a/App/Resources/AppIcon.icon/Assets/lily.svg
++++ /dev/null
+@@ -1,9 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+-  <defs>
+-    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="240" y1="180" x2="784" y2="864">
+-      <stop offset="0" stop-color="#F472D0"/>
+-      <stop offset="1" stop-color="#9B5CFF"/>
+-    </linearGradient>
+-  </defs>
+-  <path fill="none" stroke="url(#ink)" stroke-width="38" stroke-linecap="round" stroke-linejoin="round" d="M 478 845 C 494 786 500 726 498 677 C 520 674 543 669 564 661 C 644 635 716 585 753 518 C 774 479 813 474 844 503 C 826 431 778 380 729 392 C 688 401 629 548 564 661 M 476 655 C 374 627 290 553 265 458 C 255 415 218 401 180 420 C 215 357 273 317 319 341 C 363 364 405 578 476 655 M 474 536 C 449 459 429 340 425 225 M 503 528 C 514 439 536 320 565 213 M 532 540 C 579 469 631 374 690 283"/>
+-</svg>
+diff --git a/App/Resources/AppIcon.icon/Assets/stamens.svg b/App/Resources/AppIcon.icon/Assets/stamens.svg
+deleted file mode 100644
+index 5b32129..0000000
+--- a/App/Resources/AppIcon.icon/Assets/stamens.svg
++++ /dev/null
+@@ -1,9 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+-  <defs>
+-    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="240" y1="180" x2="784" y2="864">
+-      <stop offset="0" stop-color="#F472D0"/>
+-      <stop offset="1" stop-color="#9B5CFF"/>
+-    </linearGradient>
+-  </defs>
+-  <path fill="url(#ink)" d="M 390 225 A 35 35 0 1 0 460 225 A 35 35 0 1 0 390 225 Z M 530 213 A 35 35 0 1 0 600 213 A 35 35 0 1 0 530 213 Z M 655 283 A 35 35 0 1 0 725 283 A 35 35 0 1 0 655 283 Z"/>
+-</svg>
+diff --git a/App/Resources/AppIcon.icon/icon.json b/App/Resources/AppIcon.icon/icon.json
+deleted file mode 100644
+index 2e7fe07..0000000
+--- a/App/Resources/AppIcon.icon/icon.json
++++ /dev/null
+@@ -1,161 +0,0 @@
+-{
+-  "fill-specializations": [
+-    {
+-      "value": {
+-        "linear-gradient": [
+-          "srgb:0.09020,0.06667,0.11373,1.00000",
+-          "srgb:0.04314,0.03922,0.05882,1.00000"
+-        ],
+-        "orientation": {
+-          "start": {
+-            "x": 0.5,
+-            "y": 0
+-          },
+-          "stop": {
+-            "x": 0.5,
+-            "y": 1
+-          }
+-        }
+-      }
+-    },
+-    {
+-      "appearance": "dark",
+-      "value": {
+-        "linear-gradient": [
+-          "srgb:0.05882,0.04314,0.07451,1.00000",
+-          "srgb:0.01569,0.01176,0.01961,1.00000"
+-        ],
+-        "orientation": {
+-          "start": {
+-            "x": 0.5,
+-            "y": 0
+-          },
+-          "stop": {
+-            "x": 0.5,
+-            "y": 1
+-          }
+-        }
+-      }
+-    }
+-  ],
+-  "groups": [
+-    {
+-      "layers": [
+-        {
+-          "glass": true,
+-          "image-name": "stamens.svg",
+-          "name": "stamens",
+-          "fill-specializations": [
+-            {
+-              "appearance": "dark",
+-              "value": {
+-                "linear-gradient": [
+-                  "srgb:0.94118,0.46667,0.87451,1.00000",
+-                  "srgb:0.86275,0.45490,0.91373,1.00000"
+-                ],
+-                "orientation": {
+-                  "start": {
+-                    "x": 0,
+-                    "y": 0.5
+-                  },
+-                  "stop": {
+-                    "x": 1,
+-                    "y": 0.5
+-                  }
+-                }
+-              }
+-            },
+-            {
+-              "appearance": "tinted",
+-              "value": {
+-                "solid": "srgb:0.90000,0.90000,0.90000,1.00000"
+-              }
+-            }
+-          ]
+-        }
+-      ],
+-      "shadow": {
+-        "kind": "layer-color",
+-        "opacity": 0.5
+-      },
+-      "translucency": {
+-        "enabled": true,
+-        "value": 0.15
+-      }
+-    },
+-    {
+-      "layers": [
+-        {
+-          "glass": true,
+-          "image-name": "lily.svg",
+-          "name": "lily",
+-          "fill-specializations": [
+-            {
+-              "appearance": "dark",
+-              "value": {
+-                "linear-gradient": [
+-                  "srgb:1.00000,0.47843,0.85098,1.00000",
+-                  "srgb:0.66275,0.41961,1.00000,1.00000"
+-                ],
+-                "orientation": {
+-                  "start": {
+-                    "x": 0.11,
+-                    "y": 0
+-                  },
+-                  "stop": {
+-                    "x": 0.89,
+-                    "y": 1
+-                  }
+-                }
+-              }
+-            },
+-            {
+-              "appearance": "tinted",
+-              "value": {
+-                "solid": "srgb:0.90000,0.90000,0.90000,1.00000"
+-              }
+-            }
+-          ]
+-        }
+-      ],
+-      "shadow": {
+-        "kind": "layer-color",
+-        "opacity": 0.5
+-      },
+-      "translucency": {
+-        "enabled": true,
+-        "value": 0.15
+-      }
+-    },
+-    {
+-      "layers": [
+-        {
+-          "glass": false,
+-          "image-name": "glow.svg",
+-          "name": "glow",
+-          "hidden-specializations": [
+-            {
+-              "appearance": "tinted",
+-              "value": true
+-            }
+-          ]
+-        }
+-      ],
+-      "shadow": {
+-        "kind": "none",
+-        "opacity": 0
+-      },
+-      "specular": false,
+-      "translucency": {
+-        "enabled": false,
+-        "value": 0
+-      }
+-    }
+-  ],
+-  "supported-platforms": {
+-    "circles": [
+-      "watchOS"
+-    ],
+-    "squares": "shared"
+-  }
+-}
+diff --git a/App/Resources/Assets.xcassets/AccentColor.colorset/Contents.json b/App/Resources/Assets.xcassets/AccentColor.colorset/Contents.json
+index d8e2444..82cb64b 100644
+--- a/App/Resources/Assets.xcassets/AccentColor.colorset/Contents.json
++++ b/App/Resources/Assets.xcassets/AccentColor.colorset/Contents.json
+@@ -1,6 +1,20 @@
+ {
+   "colors" : [
+-    { "color" : { "color-space" : "srgb", "components" : { "alpha" : "1.000", "red" : "0.839", "green" : "0.365", "blue" : "0.694" } }, "idiom" : "universal" }
++    {
++      "color" : {
++        "color-space" : "srgb",
++        "components" : { "alpha" : "1.000", "blue" : "0xFE", "green" : "0x5A", "red" : "0x3D" }
++      },
++      "idiom" : "universal"
++    },
++    {
++      "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ],
++      "color" : {
++        "color-space" : "srgb",
++        "components" : { "alpha" : "1.000", "blue" : "0xFF", "green" : "0x9C", "red" : "0x86" }
++      },
++      "idiom" : "universal"
++    }
+   ],
+   "info" : { "author" : "xcode", "version" : 1 }
+ }
+diff --git a/App/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json b/App/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json
+new file mode 100644
+index 0000000..7140563
+--- /dev/null
++++ b/App/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json
+@@ -0,0 +1,14 @@
++{
++  "images": [
++    {
++      "filename": "AppIcon.png",
++      "idiom": "universal",
++      "platform": "ios",
++      "size": "1024x1024"
++    }
++  ],
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+diff --git a/App/Sources/AppModel.swift b/App/Sources/AppModel.swift
+index 648d316..d6cde4a 100644
+--- a/App/Sources/AppModel.swift
++++ b/App/Sources/AppModel.swift
+@@ -332,14 +332,10 @@ final class AppModel {
+         // Only now, as before the restore there is no song and the widget would be cleared on every launch
+         Task { await feedWidget() }
+         Task { await startDiscord() }
+-        // Before the update check, which would replace the cached notes with the newest release's
+-        await showWhatsNew(quiet: quiet)
++        // This independent fork has no automatic update channel. Never offer
++        // upstream's IPA as an update of YTmusic.
+         await homeSettled.value
+-        async let accountRefresh: Void = refreshAccount()
+-        async let updateCheck = AppRelease.hasUpdate()
+-        _ = await accountRefresh
+-        let update = await updateCheck
+-        if hasUpdate != update { hasUpdate = update }
++        await refreshAccount()
+     }
+ 
+     func setHasCurrent(_ active: Bool) {
+diff --git a/App/Sources/Library/LibraryShortcuts.swift b/App/Sources/Library/LibraryShortcuts.swift
+index a96a7b8..5111f3a 100644
+--- a/App/Sources/Library/LibraryShortcuts.swift
++++ b/App/Sources/Library/LibraryShortcuts.swift
+@@ -18,6 +18,7 @@ struct LibraryShortcuts: ToolbarContent {
+                     label(.upload, "Uploads")
+                 }
+             }
++            Button { app.tab = .history } label: { label(.history, "History") }
+             shortcut(.chart, "Replay", .replay)
+             shortcut(.radar, "Release Radar", .releaseRadar)
+         }
+diff --git a/App/Sources/NowPlaying/MiniPlayer.swift b/App/Sources/NowPlaying/MiniPlayer.swift
+index 6c2dbbd..3de118c 100644
+--- a/App/Sources/NowPlaying/MiniPlayer.swift
++++ b/App/Sources/NowPlaying/MiniPlayer.swift
+@@ -2,24 +2,17 @@ import SwiftUI
+ import YTMCore
+ import YTMPlayback
+ 
+-/// As tall as the tab bar below it, so it's easy to reach, shrunk between the minimised bar's buttons while a page
+-/// scrolls down
++/// A persistent compact player above the tab strip; playback remains owned by Lily.
+ struct MiniPlayer: View {
+-    private static let height: CGFloat = 64
+-    private static let art: CGFloat = 44
+-    private static let bottomGap: CGFloat = 8
+-    /// The height it takes from the page, gap below included
++    private static let height: CGFloat = 58
++    private static let art: CGFloat = 42
++    private static let bottomGap: CGFloat = 5
+     static let room = height + bottomGap
+-    private static let compactArt: CGFloat = 32
+-    /// Clear of the shrunk bar's buttons either side
+-    private static let compactInset = TabBar.compactSize + TabBar.spacing
+-    /// From its centre above the bar to the bar's centre
+-    private static let compactDrop = height / 2 + bottomGap + TabBar.height / 2
+ 
+     /// Names it as the source Now Playing's zoom grows out of.
+     let tab: AppTab
+     let transition: Namespace.ID
+-    /// Along an iPad's whole bottom edge below the pages, its buttons at the trailing end under a thumb, and never shrunk
++    /// Along an iPad's whole bottom edge below the pages.
+     var docked = false
+ 
+     @Environment(AppModel.self) private var app
+@@ -30,56 +23,42 @@ struct MiniPlayer: View {
+ 
+     var body: some View {
+         if Self.shown(on: tab, in: app) {
+-            let hasTabs = !docked && TabBar.shown(on: tab, in: app)
+-            let compact = hasTabs && app.navigation(for: tab).compact
+-            GeometryReader { space in
+-                let firstTabCentre = hasTabs && !compact ? TabBar.firstTabCentre(in: space.size.width) : nil
+-                bar(compact: compact, firstTabCentre: firstTabCentre)
+-                    .frame(maxHeight: .infinity)
+-                    // Measure the full bar even while the player springs back out
+-                    .padding(.horizontal, compact ? Self.compactInset : 0)
+-            }
+-            .frame(height: Self.height)
+-            .padding(.horizontal, docked ? 0 : TabBar.margin)
+-            .padding(.bottom, docked ? 0 : Self.bottomGap)
+-            .offset(y: compact ? Self.compactDrop : 0)
++            bar()
++                .frame(height: Self.height)
++                .padding(.horizontal, docked ? 0 : TabBar.margin)
++                .padding(.bottom, docked ? 0 : Self.bottomGap)
+         }
+     }
+ 
+     @ViewBuilder
+-    private func bar(compact: Bool, firstTabCentre: CGFloat?) -> some View {
++    private func bar() -> some View {
+         if let track = app.player.current {
+-            let height = compact ? TabBar.compactSize : Self.height
+-            let artSize = compact ? Self.compactArt : Self.art
+-            let artInset = (firstTabCentre ?? height / 2) - artSize / 2
+-            let progressInset = compact ? TabBar.compactSize / 2 : TabBar.height / 2
+             let content = HStack(spacing: 12) {
+                 ArtworkView(
+                     url: track.thumbnail,
+-                    size: artSize,
+-                    radius: compact ? 6 : 8,
++                    size: Self.art,
++                    radius: 7,
+                     pixelEdge: ImagePipeline.smallEdge
+                 )
+-                CompactTransport(playSize: compact ? 34 : 42, skipping: !compact) {
++                CompactTransport(playSize: 40, skipping: true) {
+                     MiniTitle(track: track, drag: $drag)
+                 }
+             }
+-            .padding(.leading, docked ? Metrics.pagePadding : artInset)
++            .padding(.leading, docked ? Metrics.pagePadding : 9)
+             .padding(.trailing, docked ? Metrics.pagePadding : 8)
+-            // Two lines of the largest text overflow the compact height
+-            .dynamicTypeSize(...(compact ? DynamicTypeSize.xLarge : .xxxLarge))
+-            .frame(height: height)
+-            // Inside the capsule, clear of its rounded ends, or along the docked bar's top edge
++            // Keep the two-line metadata within the bar.
++            .dynamicTypeSize(...DynamicTypeSize.xLarge)
++            .frame(height: Self.height)
++            // Inset progress line, or along the docked bar's top edge.
+             .overlay(alignment: docked ? .top : .bottom) {
+                 MiniProgress()
+-                    .padding(.leading, docked ? 0 : firstTabCentre ?? progressInset)
+-                    .padding(.trailing, docked ? 0 : progressInset)
+-                    .padding(.bottom, docked ? 0 : compact ? 3 : 4)
++                    .padding(.leading, docked ? 0 : 8)
++                    .padding(.trailing, docked ? 0 : 8)
++                    .padding(.bottom, docked ? 0 : 3)
+             }
+             chrome(content, docked: docked)
+-                // Shaped as the capsule, so Now Playing shrinks into its rounded ends rather than a rectangle they replace
+-                // on the last frame.
+-                .matchedTransitionSource(id: tab, in: transition) { $0.clipShape(.rect(cornerRadius: docked ? 0 : height / 2)) }
++                // Match the actual rounded card throughout the zoom.
++                .matchedTransitionSource(id: tab, in: transition) { $0.clipShape(.rect(cornerRadius: docked ? 0 : 12)) }
+                 .onTapGesture { app.sheet = .nowPlaying }
+                 .gesture(SidewaysPan(moved: { drag = $0 }, ended: ended))
+                 // Long press likes or queues the song without opening Now Playing
+@@ -87,13 +66,10 @@ struct MiniPlayer: View {
+                 .haptic(.skip, trigger: skips)
+                 .accessibilityElement(children: .contain)
+                 .accessibilityAction(named: "Open Now Playing") { app.sheet = .nowPlaying }
+-                .accessibilityActions {
+-                    if compact { Button("Next") { app.player.next() } }
+-                }
+         }
+     }
+ 
+-    /// Concrete shapes rather than AnyShape so the floating glass capsule clips and morphs smoothly
++    /// Keep the compact surface separate from the iPad dock.
+     @ViewBuilder
+     private func chrome<Content: View>(_ content: Content, docked: Bool) -> some View {
+         if docked {
+@@ -103,10 +79,13 @@ struct MiniPlayer: View {
+                 .contentShape(.contextMenuPreview, Rectangle())
+         } else {
+             content
+-                .clipShape(Capsule())
+-                .contentShape(Capsule())
+-                .glassEffect(.regular.interactive(), in: Capsule())
+-                .contentShape(.contextMenuPreview, Capsule())
++                .background(theme.elevated, in: RoundedRectangle(cornerRadius: 12))
++                .overlay {
++                    RoundedRectangle(cornerRadius: 12).strokeBorder(theme.divider, lineWidth: 1)
++                }
++                .clipShape(RoundedRectangle(cornerRadius: 12))
++                .contentShape(.rect(cornerRadius: 12))
++                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12))
+         }
+     }
+ 
+diff --git a/App/Sources/Pages/Greeting.swift b/App/Sources/Pages/Greeting.swift
+index c2debf0..abf599a 100644
+--- a/App/Sources/Pages/Greeting.swift
++++ b/App/Sources/Pages/Greeting.swift
+@@ -1,40 +1,20 @@
+ import SwiftUI
+ 
+ struct Greeting: View {
+-    private static let dateFormat = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+-
+     @Environment(\.theme) private var theme
+     @Environment(\.horizontalSizeClass) private var sizeClass
+-    /// Redraws on each return, so a night away doesn't leave yesterday's
+-    @Environment(\.scenePhase) private var scenePhase
+ 
+     var body: some View {
+-        let now = Date.now
+-        VStack(alignment: .leading, spacing: 2) {
+-            Text(now, format: Self.dateFormat)
+-                .headerLabel(theme.textSecondary)
+-            // Across just the words, as the Text is only as wide as them
+-            Text(plain: Self.greeting(hour: Calendar.current.component(.hour, from: now)))
+-                .pageTitle(32)
+-                .foregroundStyle(theme.greetingGradient)
+-        }
+-        .lineLimit(1)
+-        .minimumScaleFactor(0.7)
+-        .accessibilityElement(children: .combine)
+-        .accessibilityAddTraits(.isHeader)
+-        .padding(.horizontal, Metrics.pagePadding)
+-        // Clear of the account button over it, which an iPad's rail holds instead
+-        .padding(.trailing, TabBar.isRail(sizeClass) ? 0 : AccountButton.inlineEdge + 8)
+-        // Grows down with larger text, not up under the clock
+-        .frame(minHeight: Metrics.greetingHeight, alignment: .bottomLeading)
+-    }
+-
+-    private static func greeting(hour: Int) -> LocalizedStringResource {
+-        switch hour {
+-        case 4..<12: "Good morning"
+-        case 12..<18: "Good afternoon"
+-        case 18..<23: "Good evening"
+-        default: "Good night"
+-        }
++        Text(verbatim: "YTmusic")
++            .pageTitle(30)
++            .foregroundStyle(theme.text)
++            .lineLimit(1)
++            .minimumScaleFactor(0.7)
++            .accessibilityAddTraits(.isHeader)
++            .padding(.horizontal, Metrics.pagePadding)
++            // Clear of the account button over it, which an iPad's rail holds instead
++            .padding(.trailing, TabBar.isRail(sizeClass) ? 0 : AccountButton.inlineEdge + 8)
++            // Grows down with larger text, not up under the clock
++            .frame(minHeight: Metrics.greetingHeight, alignment: .bottomLeading)
+     }
+ }
+diff --git a/App/Sources/Settings/AccountSettings.swift b/App/Sources/Settings/AccountSettings.swift
+index 77e6e72..a37014a 100644
+--- a/App/Sources/Settings/AccountSettings.swift
++++ b/App/Sources/Settings/AccountSettings.swift
+@@ -83,87 +83,15 @@ private struct HistorySection: View {
+     private static let playCountChoices = SettingChoices(Settings.playCountDelays.map { ($0, LocalizedStringResource("\($0) s")) })
+ }
+ 
+-/// Its own view, so the update check's answer redraws only this row.
++/// The fork's version and upstream attribution, without the upstream IPA installer.
+ private struct VersionRow: View {
+     let version: String
+ 
+-    @Environment(AppModel.self) private var app
+-    @Environment(\.theme) private var theme
+-    @Environment(\.openURL) private var openURL
+-    @Environment(\.settingPlace) private var indexing
+-    @State private var notes: (version: String, text: String)?
+-    @State private var showsNotes = false
+-
+     var body: some View {
+-        let name = "Lily \(version)"
+-        SettingRow(label: "\(name)") {
+-            if app.hasUpdate {
+-                update
+-                    .buttonStyle(PressScale(scale: 0.95))
+-            }
+-        }
+-        // Settings search's hidden copy needs no release notes
+-        .task(id: app.hasUpdate) {
+-            if indexing == nil, app.hasUpdate { notes = await AppRelease.notes() }
+-        }
+-        .sheet(isPresented: $showsNotes) {
+-            if let notes {
+-                WhatsNewSheet(version: notes.version, notes: notes.text)
+-                    .preferredColorScheme(theme.colorScheme)
+-                    .cappedTypeSize()
+-            }
+-        }
+-    }
+-
+-    /// iOS can't say which installer Lily came from, so it offers each one on the phone, or GitHub without any.
+-    @ViewBuilder private var update: some View {
+-        let installers = Installer.onPhone
+-        if installers.isEmpty, notes == nil {
+-            Button(action: openReleasePage) { label }
+-        } else {
+-            Menu {
+-                ForEach(installers, id: \.name) { installer in
+-                    Button("Update with \(installer.name)") { openURL(installer.link) }
+-                }
+-                Button("Download from GitHub", action: openReleasePage)
+-                if notes != nil {
+-                    Button("What's new") { showsNotes = true }
+-                }
+-            } label: {
+-                label
+-            }
++        SettingRow(label: "YTmusic \(version)") {
++            Link("Lily", destination: URL(string: "https://github.com/Visxoz/Lily-ios")!)
+         }
+     }
+-
+-    /// Inside the button, so the whole 44 pt is tappable.
+-    private var label: some View {
+-        Text("Update available")
+-            .scaledFont(13, weight: .semibold)
+-            .foregroundStyle(theme.accent)
+-            .frame(minHeight: 44)
+-            .contentShape(.rect)
+-    }
+-
+-    private func openReleasePage() {
+-        if let page = AppRelease.page { openURL(page) }
+-    }
+-}
+-
+-/// Sideloading apps whose links install an IPA from its address.
+-private struct Installer {
+-    let name: String
+-    let link: URL
+-
+-    /// Checked once, on first use, as each check asks the system; only schemes listed in Info.plist's
+-    /// LSApplicationQueriesSchemes can be checked.
+-    static let onPhone = [
+-        ("SideStore", "sidestore://install?url="),
+-        ("AltStore", "altstore://install?url="),
+-        // Feather takes the address as its path.
+-        ("Feather", "feather://install/"),
+-    ]
+-    .compactMap { name, prefix in URL(string: prefix + AppRelease.ipa).map { Installer(name: name, link: $0) } }
+-    .filter { UIApplication.shared.canOpenURL($0.link) }
+ }
+ 
+ /// The active account, its channels, the other signed-in logins and adding one.
+diff --git a/App/Sources/Shell/TabBar.swift b/App/Sources/Shell/TabBar.swift
+index 6e5a06b..69b921f 100644
+--- a/App/Sources/Shell/TabBar.swift
++++ b/App/Sources/Shell/TabBar.swift
+@@ -1,8 +1,8 @@
+ import SwiftUI
+ 
+ extension AppTab {
+-    /// The tabs in the bar's capsule, Search having a circle of its own
+-    static let pages: [AppTab] = [.home, .explore, .library, .history]
++    /// The four primary destinations; history stays available in Library.
++    static let pages: [AppTab] = [.home, .explore, .library, .search]
+ 
+     var title: LocalizedStringResource {
+         switch self {
+@@ -25,46 +25,25 @@ extension AppTab {
+     }
+ }
+ 
+-/// The app's own, as the system's minimises only on scrolling down, shrunk to the tab in view, or the one Search
+-/// came from, and Search either side of the mini player while a page scrolls
++/// A stable four-tab strip on phones; the iPad keeps a leading rail.
+ struct TabBar: View {
+-    static let height: CGFloat = 56
+-    static let compactSize: CGFloat = 48
+-    static let margin: CGFloat = 20
+-    static let spacing: CGFloat = 10
+-    private static let pillInset: CGFloat = 4
+-    private static let railWidth: CGFloat = 88
++    static let height: CGFloat = 54
++    static let margin: CGFloat = 12
++    private static let railWidth: CGFloat = 80
+     private static let railItem: CGFloat = 60
+ 
+-    private static func pillWidth(in barWidth: CGFloat) -> CGFloat {
+-        max(compactSize, barWidth - height - spacing)
+-    }
+-
+-    /// Measured from the leading edge shared with the mini player
+-    static func firstTabCentre(in barWidth: CGFloat) -> CGFloat {
+-        let itemWidth = (pillWidth(in: barWidth) - 2 * pillInset) / CGFloat(AppTab.pages.count)
+-        return pillInset + itemWidth / 2
+-    }
+-
+-    /// The tab in view, as each tab has its own bar
+     let tab: AppTab
+-    /// Down an iPad's leading edge, under the thumb that holds it, and never shrunk
+     var rail = false
+ 
+     @Environment(AppModel.self) private var app
+     @Environment(\.theme) private var theme
+-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+-    @Namespace private var glass
+-    /// Concrete width for the floating bar so the tab pill interpolates cleanly instead of snapping to infinity
+-    @State private var barWidth: CGFloat = 0
+ 
+     var body: some View {
+         if rail {
+             VStack(spacing: 6) {
+-                // Scrolls only in a window too short for them all
+                 ScrollView {
+                     VStack(spacing: 6) {
+-                        ForEach(AppTab.allCases, id: \.self) { item($0).frame(height: Self.railItem) }
++                        ForEach(AppTab.pages, id: \.self) { item($0).frame(height: Self.railItem) }
+                     }
+                 }
+                 .scrollBounceBehavior(.basedOnSize)
+@@ -72,93 +51,39 @@ struct TabBar: View {
+                 AccountButton(inline: true)
+             }
+             .buttonStyle(.plain)
++            .dynamicTypeSize(...DynamicTypeSize.large)
+             .padding(.horizontal, 8)
+             .padding(.vertical, 12)
+             .frame(width: Self.railWidth)
+-            .dynamicTypeSize(...DynamicTypeSize.large)
+             .background { theme.panel.ignoresSafeArea() }
+-            // One group read after the page, as the bar below it was, and a side column has no need to dodge the keyboard
+             .accessibilityElement(children: .contain)
+             .accessibilitySortPriority(-1)
+             .ignoresSafeArea(.keyboard, edges: .bottom)
+         } else if Self.shown(on: tab, in: app) {
+-            let compact = app.navigation(for: tab).compact
+-            let expandedWidth = barWidth > 0 ? Self.pillWidth(in: barWidth) : nil
+-            let pillWidth = compact ? Self.compactSize : expandedWidth
+-            let pillHeight = compact ? Self.compactSize : Self.height
+-            let searchSize = compact ? Self.compactSize : Self.height
+-            GlassEffectContainer(spacing: Self.spacing) {
+-                HStack(spacing: Self.spacing) {
+-                    tabPill(expandedWidth: expandedWidth, width: pillWidth, height: pillHeight, compact: compact)
+-                        .frame(maxWidth: .infinity, alignment: .leading)
+-                    iconButton(.search, size: searchSize) { select(.search) }
+-                        .glassEffect(.regular.interactive(), in: Circle())
+-                        .glassEffectID("search", in: glass)
+-                }
+-            }
+-            .buttonStyle(.plain)
+-            .frame(height: Self.height)
+-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
+-            .padding(.horizontal, Self.margin)
+-            .dynamicTypeSize(...DynamicTypeSize.large)
+-        }
+-    }
+-
+-    /// One persistent capsule that morphs smoothly between the compact circle and the full 4-tab bar
+-    private func tabPill(expandedWidth: CGFloat?, width: CGFloat?, height: CGFloat, compact: Bool) -> some View {
+-        let page = tab == .search ? app.searchedFrom : tab
+-        return ZStack(alignment: .leading) {
+-            // Kept at its full expanded width inside the clip mask so labels never squish or truncate mid-morph
+             HStack(spacing: 0) {
+                 ForEach(AppTab.pages, id: \.self) { item($0) }
+             }
+-            .padding(Self.pillInset)
+-            .frame(width: expandedWidth, height: Self.height)
+-            .frame(maxWidth: expandedWidth == nil ? .infinity : nil)
+-            .opacity(compact ? 0 : 1)
+-            .scaleEffect(compact ? 0.92 : 1, anchor: .leading)
+-            .allowsHitTesting(!compact)
+-            .accessibilityHidden(compact)
+-
+-            // A tap mid-scroll stops it, so this opens the bar a moment sooner, on Search it goes back
+-            iconButton(page, size: Self.compactSize) {
+-                if page == tab {
+-                    app.navigation(for: tab).setCompact(false, reduceMotion: reduceMotion)
+-                } else {
+-                    select(page)
+-                }
++            .padding(.horizontal, 8)
++            .frame(height: Self.height)
++            .background {
++                theme.panel.ignoresSafeArea(edges: .bottom)
+             }
+-            .opacity(compact ? 1 : 0)
+-            .scaleEffect(compact ? 1 : 0.72)
+-            .allowsHitTesting(compact)
+-            .accessibilityHidden(!compact)
+-        }
+-        .frame(width: width, height: height, alignment: .leading)
+-        .clipShape(Capsule())
+-        .contentShape(Capsule())
+-        .glassEffect(.regular.interactive(), in: Capsule())
+-        .glassEffectID("tabs", in: glass)
+-    }
+-
+-    private func iconButton(_ page: AppTab, size: CGFloat, action: @escaping () -> Void) -> some View {
+-        let selected = page == tab
+-        return Button(action: action) {
+-            IconView(icon: page.icon(selected: selected), colour: selected ? theme.accent : theme.text)
+-                .frame(width: size, height: size)
+-                .contentShape(Circle())
++            .overlay(alignment: .top) {
++                Rectangle().fill(theme.divider).frame(height: 1)
++            }
++            .buttonStyle(.plain)
++            .dynamicTypeSize(...DynamicTypeSize.large)
+         }
+-        .accessibilityLabel(Text(plain: page.title))
+-        .accessibilityAddTraits(selected ? .isSelected : [])
+     }
+ 
+     private func item(_ page: AppTab) -> some View {
+-        let selected = page == tab
+-        let colour = selected ? theme.accent : theme.text
++        let selected = page == tab || (page == .library && tab == .history)
++        let colour = selected ? theme.text : theme.textSecondary
+         return Button { select(page) } label: {
+             let content = VStack(spacing: 2) {
+                 IconView(icon: page.icon(selected: selected), colour: colour)
+                 Text(plain: page.title)
+-                    .scaledFont(10, weight: .semibold)
++                    .scaledFont(11, weight: selected ? .semibold : .medium)
+                     .foregroundStyle(colour)
+                     .lineLimit(1)
+             }
+@@ -172,9 +97,9 @@ struct TabBar: View {
+             } else {
+                 content
+                     .background {
+-                        if selected { Capsule().fill(theme.ink.opacity(0.1)) }
++                        if selected { RoundedRectangle(cornerRadius: 12).fill(theme.ink.opacity(0.07)) }
+                     }
+-                    .contentShape(Capsule())
++                    .contentShape(.rect(cornerRadius: 12))
+             }
+         }
+         .accessibilityAddTraits(selected ? .isSelected : [])
+diff --git a/App/Sources/Theme/Metrics.swift b/App/Sources/Theme/Metrics.swift
+index 41e74b2..f95aa91 100644
+--- a/App/Sources/Theme/Metrics.swift
++++ b/App/Sources/Theme/Metrics.swift
+@@ -16,7 +16,7 @@ nonisolated enum Metrics {
+     static let rowDuration: CGFloat = 44
+ 
+     static let titleHeight: CGFloat = 68
+-    static let greetingHeight: CGFloat = 60
++    static let greetingHeight: CGFloat = 44
+     static let columnsHeight: CGFloat = 44
+ 
+     // On a phone there is no hover background, so the artwork takes the card's whole width and the gap spaces them.
+diff --git a/App/Sources/Theme/Theme.swift b/App/Sources/Theme/Theme.swift
+index e772af7..0b00ab1 100644
+--- a/App/Sources/Theme/Theme.swift
++++ b/App/Sources/Theme/Theme.swift
+@@ -3,10 +3,10 @@ import YTMCore
+ 
+ /// Views take their colours from here, never literals.
+ nonisolated struct Theme: Equatable, Sendable {
+-    /// Lily's orchid, the accent when nothing else gives one.
+-    static let lily = RGB(hex: 0xd65db1)
++    /// YTmusic's blue accent (the upstream setting key is retained).
++    static let lily = RGB(hex: 0x869cff)
+     /// The icon's orchid-to-violet gradient, as its artwork runs it.
+-    static let lilyGradient = iconGradient(Color(rgb: RGB(hex: 0xf472d0)), Color(rgb: RGB(hex: 0x9b5cff)))
++    static let lilyGradient = iconGradient(Color(rgb: RGB(hex: 0x869cff)), Color(rgb: RGB(hex: 0x3d5afe)))
+ 
+     /// Run as the icon's artwork runs it
+     private static func iconGradient(_ from: Color, _ to: Color) -> LinearGradient {
+@@ -108,7 +108,7 @@ nonisolated struct Theme: Equatable, Sendable {
+         textDim = Color(rgb: RGB(hex: light ? 0x8a8a8a : 0x7a7a7a))
+         textInverse = Color(rgb: light ? .white : .black)
+         error = Color(rgb: RGB(hex: light ? 0xc4002b : 0xff6b81))
+-        homeTint = accent.mixed(with: .black, weight: 0.36)
++        homeTint = RGB(hex: light ? 0xf5f5f7 : black ? 0x101114 : 0x17181b)
+         greetingAccent = Color(rgb: accent.mixed(with: textRGB, weight: 0.55))
+     }
+ 
+@@ -152,7 +152,7 @@ nonisolated struct Theme: Equatable, Sendable {
+     init(look settingLook: Look, accent settingAccent: Accent, artworkAccent: RGB?, system: ColorScheme) {
+         let followsSystem = settingLook == .system
+         let look = followsSystem ? (system == .light ? .light : .black) : settingLook
+-        let accent = settingAccent.rgb.map(RGB.init(hex:)) ?? artworkAccent ?? Self.lily
++        let accent = settingAccent == .lily ? Self.lily : settingAccent.rgb.map(RGB.init(hex:)) ?? artworkAccent ?? Self.lily
+         self.init(look: look, accent: ArtworkPalette.readable(accent, look: look), followsSystem: followsSystem)
+     }
+ 
+diff --git a/App/Sources/Widget/NowPlayingSnapshot.swift b/App/Sources/Widget/NowPlayingSnapshot.swift
+index 3e1fd61..341a2b7 100644
+--- a/App/Sources/Widget/NowPlayingSnapshot.swift
++++ b/App/Sources/Widget/NowPlayingSnapshot.swift
+@@ -41,7 +41,7 @@ nonisolated struct NowPlayingSnapshot: Codable, Equatable, Sendable {
+         let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+             .flatMap { try? Data(contentsOf: $0) }
+         // SideStore signs the group under a name of its own, so the profile has the real one
+-        let group = profile.flatMap(group(inProfile:)) ?? "group.local.lily.ios"
++        let group = profile.flatMap(group(inProfile:)) ?? "group.com.huangenxu.ytmusic.lily"
+         return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+     }()
+ 
+diff --git a/Config/Lily.entitlements b/Config/Lily.entitlements
+index 5a96244..ff5475c 100644
+--- a/Config/Lily.entitlements
++++ b/Config/Lily.entitlements
+@@ -4,7 +4,7 @@
+ <dict>
+ 	<key>com.apple.security.application-groups</key>
+ 	<array>
+-		<string>group.local.lily.ios</string>
++		<string>group.com.huangenxu.ytmusic.lily</string>
+ 	</array>
+ </dict>
+ </plist>
+diff --git a/Config/Lily.xcconfig b/Config/Lily.xcconfig
+index 6dec2a4..8f5e7c9 100644
+--- a/Config/Lily.xcconfig
++++ b/Config/Lily.xcconfig
+@@ -3,4 +3,4 @@
+ // beside this file, kept out of git; a build without it says Last.fm is unavailable.
+ #include? "Secrets.xcconfig"
+ 
+-PRODUCT_BUNDLE_IDENTIFIER = local.lily.ios
++PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.lily
+diff --git a/Lily.xcodeproj/project.pbxproj b/Lily.xcodeproj/project.pbxproj
+index 2930716..68e5b16 100644
+--- a/Lily.xcodeproj/project.pbxproj
++++ b/Lily.xcodeproj/project.pbxproj
+@@ -290,7 +290,7 @@
+ 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+ 				GCC_OPTIMIZATION_LEVEL = 0;
+ 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+-				MARKETING_VERSION = 1.0.9;
++				MARKETING_VERSION = 2.0.0;
+ 				ONLY_ACTIVE_ARCH = YES;
+ 				SDKROOT = iphoneos;
+ 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+@@ -311,7 +311,7 @@
+ 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+ 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+ 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+-				MARKETING_VERSION = 1.0.9;
++				MARKETING_VERSION = 2.0.0;
+ 				SDKROOT = iphoneos;
+ 				SWIFT_COMPILATION_MODE = wholemodule;
+ 				SWIFT_OPTIMIZATION_LEVEL = "-O";
+@@ -330,7 +330,7 @@
+ 				DEAD_CODE_STRIPPING = YES;
+ 				GENERATE_INFOPLIST_FILE = YES;
+ 				INFOPLIST_FILE = App/Info.plist;
+-				INFOPLIST_KEY_CFBundleDisplayName = Lily;
++				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+ 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+ 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+ 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+@@ -356,7 +356,7 @@
+ 				DEAD_CODE_STRIPPING = YES;
+ 				GENERATE_INFOPLIST_FILE = YES;
+ 				INFOPLIST_FILE = App/Info.plist;
+-				INFOPLIST_KEY_CFBundleDisplayName = Lily;
++				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+ 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+ 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+ 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+@@ -379,9 +379,9 @@
+ 				DEAD_CODE_STRIPPING = YES;
+ 				GENERATE_INFOPLIST_FILE = YES;
+ 				INFOPLIST_FILE = Widget/Info.plist;
+-				INFOPLIST_KEY_CFBundleDisplayName = Lily;
++				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+ 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+-				PRODUCT_BUNDLE_IDENTIFIER = local.lily.ios.widget;
++				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.lily.widget;
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+ 				SKIP_INSTALL = YES;
+ 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "WIDGET $(inherited)";
+@@ -402,9 +402,9 @@
+ 				DEAD_CODE_STRIPPING = YES;
+ 				GENERATE_INFOPLIST_FILE = YES;
+ 				INFOPLIST_FILE = Widget/Info.plist;
+-				INFOPLIST_KEY_CFBundleDisplayName = Lily;
++				INFOPLIST_KEY_CFBundleDisplayName = YTmusic;
+ 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+-				PRODUCT_BUNDLE_IDENTIFIER = local.lily.ios.widget;
++				PRODUCT_BUNDLE_IDENTIFIER = com.huangenxu.ytmusic.lily.widget;
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+ 				SKIP_INSTALL = YES;
+ 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "WIDGET $(inherited)";
+diff --git a/YTMUSIC-FORK.md b/YTMUSIC-FORK.md
+new file mode 100644
+index 0000000..506425b
+--- /dev/null
++++ b/YTMUSIC-FORK.md
+@@ -0,0 +1,17 @@
++# YTmusic 2.0.0 — Lily UI candidate
++
++Based on Visxoz/Lily-ios commit 9eda5d9d75fda2a9a1d7b9ab740f230d6b52f4aa.
++All Lily upstream credits and GPL-3.0 licensing are retained. See README.md and LICENSE.
++The app icon and accent asset are from the existing YTmusic project (af664e4).
++The old experiment/dual-resolver branch remains independent.
++
++The entire Packages/YTMKit Git tree must remain 8c41815f8b5e1a9bae726c7d83adaa752497603c.
++No new resolver, external provider, VPS, or change to content access restrictions.
++This candidate changes the shell, home title, navigation, mini-player appearance,
++app icon, bundle identity and update presentation only. Full-screen player layout,
++playback controls, browsing, library and settings logic remain Lily's.
++History lives in the Library toolbar; its original screen and settings remain accessible.
++The bundle is separate from Lily and YTmusic 1.x; existing data isn't migrated.
++The inherited lily URL scheme is retained for core compatibility.
++The candidate build requires Xcode 27.2 as specified by upstream.
++No automatic upstream update or release publishing.
