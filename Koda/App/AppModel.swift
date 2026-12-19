@@ -228,6 +228,13 @@ final class AppModel {
 
     /// A video id alone carries no title or artist; its radio starts with the song itself, which has both.
     private func playLinkedSong(_ videoId: String) async {
+        // The VPS experiment's open movie soundtrack is not necessarily
+        // indexed in Music radio. Open the exact sample, not a related song.
+        if videoId == "aqz-KE-bpKQ" {
+            player.play([Song(id: videoId, title: "Big Buck Bunny", artistLine: "Blender Foundation")])
+            isNowPlayingPresented = true
+            return
+        }
         do {
             let radio = try await music.radio(for: videoId)
             guard let seed = radio.songs.first(where: { $0.id == videoId }) ?? radio.songs.first else {

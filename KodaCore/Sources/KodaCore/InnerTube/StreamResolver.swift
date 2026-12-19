@@ -1,7 +1,7 @@
 import Foundation
 
 public enum StreamSource: String, Sendable, Hashable {
-    case visionOS, independentExtractor, androidVR, iOS
+    case visionOS, independentExtractor, androidVR, iOS, vpsResolver
 }
 
 public struct ResolvedStream: Sendable, Equatable {
@@ -138,6 +138,8 @@ actor StreamResolver {
             trace("stream resolver: playback failed from \(source.rawValue); rotating source")
         }
         cache[videoId] = nil
+        // The independent test endpoint has no local visitor identity to renew.
+        if VPSPlaybackExperiment.supports(videoId) { return }
         if refusedIdentity, let token = await identity.cached {
             _ = await identity.replace(token)
         }
@@ -154,6 +156,12 @@ actor StreamResolver {
     }
 
     private func fetch(_ videoId: String) async throws -> Choices {
+        // This one openly licensed sample is an isolated A/B experiment.
+        // Do not silently fall back to another engine: the result must measure VPS playback.
+        if VPSPlaybackExperiment.supports(videoId) {
+            let stream = try await VPSPlaybackExperiment.resolve(videoId, session: session)
+            return Choices(best: stream, light: stream)
+        }
         guard let initialToken = await identity.current() else { throw MusicError.network }
         let excluded = activeFailures(for: videoId)
         var fallbackToken = initialToken
