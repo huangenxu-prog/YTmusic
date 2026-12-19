@@ -111,7 +111,7 @@ actor StreamResolver {
         let status = root["playabilityStatus"]["status"].string ?? ""
         if status == "LOGIN_REQUIRED" { return nil }
         if !status.isEmpty, status != "OK" {
-            return .unavailable(.unplayable(root["playabilityStatus"]["reason"].nonEmpty))
+            throw MusicError.unplayable(root["playabilityStatus"]["reason"].nonEmpty)
         }
         guard let url = root["streamingData"]["hlsManifestUrl"].string.flatMap(URL.init(string:)) else { return nil }
         let expires = root["streamingData"]["expiresInSeconds"].double.map { Date().addingTimeInterval($0) }

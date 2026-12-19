@@ -98,7 +98,7 @@ enum IndependentAudioFallback {
     }
 
     private static func bitrate(_ stream: YouTubeKit.Stream) -> Int {
-        stream.averageBitrate ?? stream.bitrate ?? stream.itag.audioBitrate ?? 0
+        stream.averageBitrate ?? stream.bitrate ?? 0
     }
 
     private static func resolved(
@@ -121,7 +121,8 @@ enum IndependentAudioFallback {
             return ResolvedStream(
                 videoId: videoId, url: candidate.url,
                 userAgent: Clients.userAgent(for: candidate.url),
-                itag: candidate.itag.itag, contentLength: length,
+                itag: query.first(where: { $0.name == "itag" })?.value.flatMap(Int.init) ?? 0,
+                contentLength: length,
                 duration: nil, loudnessDb: nil, expiresAt: expiry
             )
         } catch {
