@@ -16,11 +16,14 @@ import Testing
         ])
     }
 
-    @Test func onlyKnownSampleUsesEndpoint() throws {
+    @Test func validIdentifiersAndAuthorization() throws {
         let request = try #require(VPSPlaybackExperiment.request(for: videoId))
         #expect(request.url?.absoluteString == "https://m.artfish.top:8443/ytmusic/resolve?id=aqz-KE-bpKQ")
         #expect(request.httpShouldHandleCookies == false)
         #expect(VPSPlaybackExperiment.request(for: "other-video") == nil)
+        let paired = try #require(VPSPlaybackExperiment.request(for: "ZU_Q978h6YM", token: "fixture"))
+        #expect(paired.value(forHTTPHeaderField: "Authorization") == "Bearer fixture")
+        #expect(VPSPlaybackExperiment.request(for: "bad/id", token: "fixture") == nil)
     }
 
     @Test func validResponsePreservesMetadata() throws {
@@ -45,5 +48,25 @@ import Testing
                 try VPSPlaybackExperiment.decode(data, videoId: videoId, now: now)
             }
         }
+    }
+    @Test func onlyTransportFailuresPermitFallback() throws {
+        for status in [401, 403, 404, 422, 429] {
+            #expect(throws: MusicError.self) { try VPSPlaybackExperiment.validateStatus(status) }
+        }
+        for status in [502, 503, 504] {
+            #expect(throws: VPSPlaybackExperiment.Failure.self) { try VPSPlaybackExperiment.validateStatus(status) }
+        }
+    }
+
+    @Test func acceptsTwoRenditions() throws {
+        let high = try JSONSerialization.jsonObject(with: body()) as! [String: Any]
+        var low = high
+        low["itag"] = 139
+        low["url"] = (high["url"] as! String).replacingOccurrences(of: "itag=140", with: "itag=139")
+        let data = try JSONSerialization.data(withJSONObject: ["videoId": videoId, "best": high, "light": low])
+        let result = try VPSPlaybackExperiment.decodeChoices(data, videoId: videoId, now: now)
+        #expect(result.best.itag == 140)
+        #expect(result.light.itag == 139)
+        #expect(result.light.isDataSaver)
     }
 }

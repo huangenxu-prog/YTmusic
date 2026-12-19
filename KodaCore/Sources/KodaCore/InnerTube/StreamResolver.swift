@@ -131,15 +131,16 @@ actor StreamResolver {
     }
 
     func invalidate(_ videoId: String, refusedIdentity: Bool) async {
-        if let source = cache[videoId]?.best.source {
+        let previousSource = cache[videoId]?.best.source
+        if let source = previousSource, source != .vpsResolver {
             var failure = activeFailures(for: videoId)
             failure.insert(source)
             failedSources[videoId] = (failure, Date())
             trace("stream resolver: playback failed from \(source.rawValue); rotating source")
         }
         cache[videoId] = nil
-        // The independent test endpoint has no local visitor identity to renew.
-        if VPSPlaybackExperiment.supports(videoId) { return }
+        // A server-resolved address is renewed through the same API.
+        if previousSource == .vpsResolver { return }
         if refusedIdentity, let token = await identity.cached {
             _ = await identity.replace(token)
         }
@@ -156,11 +157,18 @@ actor StreamResolver {
     }
 
     private func fetch(_ videoId: String) async throws -> Choices {
-        // This one openly licensed sample is an isolated A/B experiment.
-        // Do not silently fall back to another engine: the result must measure VPS playback.
-        if VPSPlaybackExperiment.supports(videoId) {
-            let stream = try await VPSPlaybackExperiment.resolve(videoId, session: session)
-            return Choices(best: stream, light: stream)
+        // The personal VPS is primary once configured. Only transport/service
+        // failures permit the original local route, never an access refusal.
+        if let token = VPSResolverConfiguration.token, VPSPlaybackExperiment.supports(videoId) {
+            do {
+                return try await VPSPlaybackExperiment.resolve(videoId, token: token, session: session)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch VPSPlaybackExperiment.Failure.serviceUnavailable {
+                trace("stream resolver: VPS unavailable; using local network fallback")
+            }
+        } else if videoId == VPSPlaybackExperiment.testVideoID {
+            return try await VPSPlaybackExperiment.resolve(videoId, token: nil, session: session)
         }
         guard let initialToken = await identity.current() else { throw MusicError.network }
         let excluded = activeFailures(for: videoId)
