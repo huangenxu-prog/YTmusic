@@ -34,14 +34,7 @@ public enum StreamQuality: String, CaseIterable, Sendable {
     case high, dataSaver
 }
 
-/// Turns a video id into a playable AAC URL.
-///
-/// One visionOS `/player` call under Koda's visitorData. Two refusals look
-/// alike from here and need the same answer, one replacement of the token:
-/// `/player` saying LOGIN_REQUIRED, and googlevideo serving the opening of the
-/// file then 403 past it, which a single last-byte request catches before the
-/// player is handed a URL that would stall a minute in. A replacement that is
-/// refused too means the verdict is on the network, so it is not repeated.
+/// Resolves online audio exclusively through the configured Coda service.
 actor StreamResolver {
     private let session: URLSession
     private let identity: VisitorIdentity
@@ -60,9 +53,6 @@ actor StreamResolver {
 
     private var cache: [String: Choices] = [:]
     private var inFlight: [String: Task<Choices, Error>] = [:]
-    private var videoCache: [String: VideoStream] = [:]
-    private var failedSources: [String: (sources: Set<StreamSource>, updatedAt: Date)] = [:]
-    private static let failedSourceLifetime: TimeInterval = 10 * 60
 
     init(session: URLSession, identity: VisitorIdentity) {
         self.session = session
@@ -70,7 +60,10 @@ actor StreamResolver {
     }
 
     func resolve(_ videoId: String, quality: StreamQuality = .high, song: Song? = nil) async throws -> ResolvedStream {
-        let key = song == nil ? videoId : videoId + "|playback"
+        guard let song, song.id == videoId else {
+            throw MusicError.unplayable("Coda requires song metadata")
+        }
+        let key = videoId + "|playback"
         if let cached = cache[key] {
             if let stream = cached.freshPick(quality) {
                 trace("stream resolver: cache hit; expiry known=\(stream.expiresAt != nil)")
@@ -94,147 +87,22 @@ actor StreamResolver {
         return choices.pick(quality)
     }
 
-    // MARK: Video
-
-    /// A video's HLS manifest, from the same `/player` call: under the same bot check, so the same
-    /// one replacement of a refused token. Cached until shortly before googlevideo stops honouring it.
+    // Coda provides audio only. Do not invoke the native player for video.
     func resolveVideo(_ videoId: String) async throws -> VideoStream {
-        if let cached = videoCache[videoId], cached.isFresh() { return cached }
-        guard let token = await identity.current() else { throw MusicError.network }
-        var stream = try await videoAttempt(videoId, token: token)
-        if stream == nil {
-            guard let fresh = await identity.replace(token), fresh != token else { throw MusicError.botCheck }
-            stream = try await videoAttempt(videoId, token: fresh)
-        }
-        guard var stream else { throw MusicError.botCheck }
-        // The manifest is a few KB; reading it names the qualities on offer.
-        if let (data, response) = try? await session.data(from: stream.url), (response as? HTTPURLResponse)?.statusCode == 200 {
-            stream.qualities = VideoStream.qualities(inMaster: String(decoding: data, as: UTF8.self))
-        }
-        videoCache[videoId] = stream
-        if videoCache.count > 100 { videoCache = videoCache.filter { $0.value.isFresh() } }
-        return stream
-    }
-
-    /// Nil for the bot check's two signatures: LOGIN_REQUIRED, and OK with nothing to stream.
-    private func videoAttempt(_ videoId: String, token: String) async throws -> VideoStream? {
-        let root = try await player(videoId, token: token)
-        let status = root["playabilityStatus"]["status"].string ?? ""
-        if status == "LOGIN_REQUIRED" { return nil }
-        if !status.isEmpty, status != "OK" {
-            throw MusicError.unplayable(root["playabilityStatus"]["reason"].nonEmpty)
-        }
-        guard let url = root["streamingData"]["hlsManifestUrl"].string.flatMap(URL.init(string:)) else { return nil }
-        let expires = root["streamingData"]["expiresInSeconds"].double.map { Date().addingTimeInterval($0) }
-        var stream = VideoStream(videoId: videoId, url: url, isLive: root["videoDetails"]["isLive"].bool ?? false, expiresAt: expires)
-        stream.storyboard = root["storyboards"]["playerStoryboardSpecRenderer"]["spec"].string.flatMap(VideoStoryboard.init(spec:))
-        return stream
+        throw MusicError.unplayable("Video playback is disabled in Coda-only mode")
     }
 
     func invalidate(_ videoId: String, refusedIdentity: Bool) async {
-        let previousSource = cache[videoId + "|playback"]?.best.source ?? cache[videoId]?.best.source
-        if let source = previousSource {
-            var failure = activeFailures(for: videoId)
-            failure.insert(source)
-            failedSources[videoId] = (failure, Date())
-            trace("stream resolver: playback failed from \(source.rawValue); rotating source")
-        }
         cache[videoId] = nil
         cache[videoId + "|playback"] = nil
-        if previousSource == .vpsResolver || previousSource == .codaResolver { return }
-        if refusedIdentity, let token = await identity.cached {
-            _ = await identity.replace(token)
-        }
     }
 
-    private func activeFailures(for videoId: String, now: Date = Date()) -> Set<StreamSource> {
-        guard let failure = failedSources[videoId],
-              now.timeIntervalSince(failure.updatedAt) < Self.failedSourceLifetime
-        else {
-            failedSources[videoId] = nil
-            return []
+    private func fetch(_ videoId: String, song: Song) async throws -> Choices {
+        guard let result = try await CodaPlaybackResolver.resolve(song, session: session) else {
+            throw MusicError.unplayable("Coda could not resolve this song")
         }
-        return failure.sources
-    }
-
-    private func fetch(_ videoId: String, song: Song?) async throws -> Choices {
-        let excluded = activeFailures(for: videoId)
-        var refused = false
-        // The personal VPS is primary once configured. Only transport/service
-        // failures permit the original local route, never an access refusal.
-        if let token = VPSResolverConfiguration.token, VPSPlaybackExperiment.supports(videoId), !excluded.contains(.vpsResolver) {
-            do {
-                return try await VPSPlaybackExperiment.resolve(videoId, token: token, session: session)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch MusicError.unplayable(let reason) {
-                // A no-format response can use the unchanged native engine; an explicit refusal cannot.
-                if song == nil { throw MusicError.unplayable(reason) }
-                refused = reason != "No playable audio available"
-            } catch {
-                if song == nil, !(error is VPSPlaybackExperiment.Failure) { throw error }
-                trace("stream resolver: VPS unavailable; trying next source")
-            }
-        } else if VPSResolverConfiguration.token == nil, videoId == VPSPlaybackExperiment.testVideoID, song == nil {
-            return try await VPSPlaybackExperiment.resolve(videoId, token: nil, session: session)
-        }
-        if song != nil, VPSResolverConfiguration.token != nil, !refused, !excluded.contains(.vpsResolver) {
-            var failures = activeFailures(for: videoId)
-            failures.insert(.vpsResolver)
-            failedSources[videoId] = (failures, Date())
-        }
-        if let song, !excluded.contains(.codaResolver),
-           let result = try await CodaPlaybackResolver.resolve(song, session: session) {
-            trace("stream resolver: Coda matched an independently authorized full track")
-            return Choices(best: result, light: result)
-        }
-        if song != nil, CodaResolverConfiguration.configuration != nil, !excluded.contains(.codaResolver) {
-            var failures = activeFailures(for: videoId)
-            failures.insert(.codaResolver)
-            failedSources[videoId] = (failures, Date())
-        }
-        if refused { throw MusicError.unplayable("Resolver authorization or playback denied") }
-        guard let initialToken = await identity.current() else { throw MusicError.network }
-        var fallbackToken = initialToken
-        var finalError: MusicError = .botCheck
-
-        if !excluded.contains(.visionOS) {
-            switch try await attempt(videoId, token: initialToken) {
-            case .stream(let choices):
-                return choices
-            case .unavailable(let error):
-                finalError = error
-            case .refused:
-                if let fresh = await identity.replace(initialToken), fresh != initialToken {
-                    fallbackToken = fresh
-                    switch try await attempt(videoId, token: fresh) {
-                    case .stream(let choices):
-                        return choices
-                    case .unavailable(let error):
-                        finalError = error
-                    case .refused:
-                        finalError = .botCheck
-                    }
-                }
-            }
-        }
-
-        if !excluded.contains(.independentExtractor),
-           let choices = try await IndependentAudioFallback.resolve(
-               videoId, timeout: .seconds(8)
-           ) {
-            trace("stream resolver: independent extractor fallback")
-            return choices
-        }
-
-        if let choices = try await nativeFallback(videoId, token: fallbackToken, excluding: excluded) {
-            return choices
-        }
-
-        // Every source has either failed playback or failed resolution. Forget
-        // the rotation so a later manual play starts a fresh cycle.
-        failedSources[videoId] = nil
-        throw finalError
+        trace("stream resolver: Coda-only playback")
+        return Choices(best: result, light: result)
     }
 
     private enum Attempt {

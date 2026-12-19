@@ -3,6 +3,18 @@ import Testing
 @testable import KodaCore
 
 @Suite struct MultiSourceResolverTests {
+    @Test func codaOnlyRejectsIdentifierOnlyAndVideoResolution() async {
+        let session = URLSession(configuration: .ephemeral)
+        let identity = VisitorIdentity(session: session, suite: UUID().uuidString)
+        let resolver = StreamResolver(session: session, identity: identity)
+        await #expect(throws: MusicError.self) {
+            try await resolver.resolve("sample-id")
+        }
+        await #expect(throws: MusicError.self) {
+            try await resolver.resolveVideo("sample-id")
+        }
+    }
+
     @Test func clientsMapToRotationSources() {
         #expect(StreamResolver.source(for: Clients.visionOS) == .visionOS)
         #expect(StreamResolver.source(for: Clients.androidVR) == .androidVR)

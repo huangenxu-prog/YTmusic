@@ -357,7 +357,7 @@ public final class Player {
         didWarmRestoredSong = true
         let started = ContinuousClock.now
         do {
-            _ = try await music.stream(for: song.id, quality: streamQuality)
+            _ = try await music.stream(for: song, quality: streamQuality)
             trace("startup restoredSongWarmElapsed=\(started.duration(to: .now))")
         } catch {
             // A speculative failure must never alter the player's phase or queue.
