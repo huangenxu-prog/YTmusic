@@ -1,0 +1,41 @@
+import Foundation
+import Testing
+@testable import KodaCore
+
+@Suite struct MultiSourceResolverTests {
+    @Test func streamUserAgentFollowsResolvingClient() throws {
+        let vision = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?c=VISIONOS"))
+        let vr = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?c=ANDROID_VR"))
+        let ios = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?c=IOS"))
+        let extractor = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?c=ANDROID"))
+        #expect(Clients.userAgent(for: vision) == Clients.visionOS.userAgent)
+        #expect(Clients.userAgent(for: vr) == Clients.androidVR.userAgent)
+        #expect(Clients.userAgent(for: ios) == Clients.iOS.userAgent)
+        #expect(Clients.userAgent(for: extractor) == Clients.newPipeAndroidUserAgent)
+    }
+
+    @Test func nativeClientAudioKeepsItsOwnUserAgent() throws {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "videoDetails": ["lengthSeconds": 240],
+            "streamingData": ["adaptiveFormats": [[
+                "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                "itag": 140, "bitrate": 129000, "contentLength": "1000",
+                "approxDurationMs": "240000",
+                "url": "https://r1.googlevideo.com/videoplayback?expire=4102444800&c=ANDROID_VR",
+            ]]],
+        ])
+        let root = try JSON(data: data)
+        let stream = try #require(StreamResolver.pickAudio(root, videoId: "song", client: Clients.androidVR))
+        #expect(stream.userAgent == Clients.androidVR.userAgent)
+        #expect(stream.itag == 140)
+    }
+
+    @Test func rangeProbeReadsWholeObjectLength() throws {
+        let url = try #require(URL(string: "https://example.com")!)
+        let response = try #require(HTTPURLResponse(
+            url: url, statusCode: 206, httpVersion: nil,
+            headerFields: ["Content-Range": "bytes 0-0/987654"]
+        ))
+        #expect(IndependentAudioFallback.totalLength(response) == 987654)
+    }
+}

@@ -32,3 +32,63 @@ enum Clients {
         ]
     }
 }
+
+
+extension Clients {
+    struct PlayerClient: Sendable {
+        let name: String
+        let version: String
+        let id: String
+        let userAgent: String
+        let fields: [String: String]
+        let sendsPlaybackNonce: Bool
+    }
+
+    static let visionOS = PlayerClient(
+        name: VisionOS.name, version: VisionOS.version, id: VisionOS.id,
+        userAgent: VisionOS.userAgent, fields: VisionOS.fields, sendsPlaybackNonce: true
+    )
+
+    /// Last-resort native client used by the Android resolver before iOS.
+    static let androidVR = PlayerClient(
+        name: "ANDROID_VR", version: "1.65.10", id: "28",
+        userAgent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+        fields: [
+            "androidSdkVersion": "32",
+            "deviceMake": "Oculus",
+            "deviceModel": "Quest 3",
+            "osName": "Android",
+            "osVersion": "12L",
+        ],
+        sendsPlaybackNonce: false
+    )
+
+    /// Tried after ANDROID_VR for videos that client does not expose.
+    static let iOS = PlayerClient(
+        name: "IOS", version: "21.02.3", id: "5",
+        userAgent: "com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X)",
+        fields: [
+            "deviceMake": "Apple",
+            "deviceModel": "iPhone16,2",
+            "osName": "iPhone",
+            "osVersion": "18.1.0.22B83",
+        ],
+        sendsPlaybackNonce: true
+    )
+
+    static let newPipeAndroidUserAgent =
+        "com.google.android.youtube/21.03.36 (Linux; U; Android 15; GB) gzip"
+
+    /// googlevideo binds many URLs to the client named by their c= query item.
+    static func userAgent(for url: URL, fallback: String = browserUserAgent) -> String {
+        let client = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name == "c" })?.value?.uppercased()
+        switch client {
+        case "VISIONOS": return visionOS.userAgent
+        case "ANDROID_VR": return androidVR.userAgent
+        case "IOS": return iOS.userAgent
+        case "ANDROID", "ANDROID_TESTSUITE", "ANDROID_MUSIC": return newPipeAndroidUserAgent
+        default: return fallback
+        }
+    }
+}

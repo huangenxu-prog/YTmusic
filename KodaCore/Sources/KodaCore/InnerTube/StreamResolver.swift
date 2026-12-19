@@ -111,7 +111,7 @@ actor StreamResolver {
         let status = root["playabilityStatus"]["status"].string ?? ""
         if status == "LOGIN_REQUIRED" { return nil }
         if !status.isEmpty, status != "OK" {
-            throw MusicError.unplayable(root["playabilityStatus"]["reason"].nonEmpty)
+            return .unavailable(.unplayable(root["playabilityStatus"]["reason"].nonEmpty))
         }
         guard let url = root["streamingData"]["hlsManifestUrl"].string.flatMap(URL.init(string:)) else { return nil }
         let expires = root["streamingData"]["expiresInSeconds"].double.map { Date().addingTimeInterval($0) }
@@ -128,22 +128,50 @@ actor StreamResolver {
     }
 
     private func fetch(_ videoId: String) async throws -> Choices {
-        guard let token = await identity.current() else { throw MusicError.network }
-        switch try await attempt(videoId, token: token) {
-        case .stream(let stream):
-            return stream
+        guard let initialToken = await identity.current() else { throw MusicError.network }
+        var fallbackToken = initialToken
+        var finalError: MusicError = .botCheck
+
+        switch try await attempt(videoId, token: initialToken) {
+        case .stream(let choices):
+            return choices
+        case .unavailable(let error):
+            finalError = error
         case .refused:
-            guard let fresh = await identity.replace(token), fresh != token else { throw MusicError.botCheck }
-            switch try await attempt(videoId, token: fresh) {
-            case .stream(let stream): return stream
-            case .refused: throw MusicError.botCheck
+            if let fresh = await identity.replace(initialToken), fresh != initialToken {
+                fallbackToken = fresh
+                switch try await attempt(videoId, token: fresh) {
+                case .stream(let choices):
+                    return choices
+                case .unavailable(let error):
+                    finalError = error
+                case .refused:
+                    finalError = .botCheck
+                }
             }
         }
+
+        // The Android resolver's NewPipe tier becomes an independent YouTubeKit
+        // extraction on Apple platforms. It owns its client chain and does not
+        // reuse the primary response.
+        if let choices = try await IndependentAudioFallback.resolve(
+            videoId, session: session, timeout: .seconds(8)
+        ) {
+            trace("stream resolver: independent extractor fallback")
+            return choices
+        }
+
+        // Preserve the Android resolver's final native-client order.
+        if let choices = try await nativeFallback(videoId, token: fallbackToken) {
+            return choices
+        }
+        throw finalError
     }
 
     private enum Attempt {
         case stream(Choices)
         case refused
+        case unavailable(MusicError)
     }
 
     private func attempt(_ videoId: String, token: String) async throws -> Attempt {
@@ -173,7 +201,7 @@ actor StreamResolver {
             trace("stream resolver: alternate authorized AAC format")
             return .stream(Choices(best: stream, light: stream))
         } else {
-            throw MusicError.unplayable("No playable audio")
+            return .unavailable(.unplayable("No playable audio"))
         }
         let stream = choices.best
         if await identity.isVetted(token) { return .stream(choices) }
@@ -187,29 +215,55 @@ actor StreamResolver {
         return .stream(choices)
     }
 
-    private func player(_ videoId: String, token: String) async throws -> JSON {
+    private func nativeFallback(_ videoId: String, token: String) async throws -> Choices? {
+        for client in [Clients.androidVR, Clients.iOS] {
+            let root: JSON
+            do {
+                root = try await player(videoId, token: token, clientIdentity: client)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                continue
+            }
+            let status = root["playabilityStatus"]["status"].string ?? ""
+            guard status == "OK", root["streamingData"].exists,
+                  let best = Self.pickAudio(root, videoId: videoId, client: client)
+            else { continue }
+            let light = Self.pickAudio(root, videoId: videoId, quality: .dataSaver, client: client) ?? best
+            trace("stream resolver: native fallback \(client.name)")
+            return Choices(best: best, light: light)
+        }
+        return nil
+    }
+
+    private func player(
+        _ videoId: String, token: String,
+        clientIdentity: Clients.PlayerClient = Clients.visionOS
+    ) async throws -> JSON {
         var client: [String: Any] = [
-            "clientName": Clients.VisionOS.name, "clientVersion": Clients.VisionOS.version,
+            "clientName": clientIdentity.name, "clientVersion": clientIdentity.version,
             "hl": "en", "gl": "US", "utcOffsetMinutes": 0, "visitorData": token,
         ]
-        for (k, v) in Clients.VisionOS.fields { client[k] = v }
-        let body: [String: Any] = [
+        for (k, v) in clientIdentity.fields { client[k] = v }
+        var body: [String: Any] = [
             "videoId": videoId,
             "context": ["client": client],
-            "contentPlaybackNonce": Self.nonce(16),
-            "t": Self.nonce(12),
             "contentCheckOk": true,
             "racyCheckOk": true,
         ]
+        if clientIdentity.sendsPlaybackNonce {
+            body["contentPlaybackNonce"] = Self.nonce(16)
+            body["t"] = Self.nonce(12)
+        }
         var request = URLRequest(url: URL(string: "https://youtubei.googleapis.com/youtubei/v1/player?key=\(Clients.apiKey)&prettyPrint=false")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 10
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(Clients.VisionOS.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(clientIdentity.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("2", forHTTPHeaderField: "X-Goog-Api-Format-Version")
-        request.setValue(Clients.VisionOS.id, forHTTPHeaderField: "X-YouTube-Client-Name")
-        request.setValue(Clients.VisionOS.version, forHTTPHeaderField: "X-YouTube-Client-Version")
+        request.setValue(clientIdentity.id, forHTTPHeaderField: "X-YouTube-Client-Name")
+        request.setValue(clientIdentity.version, forHTTPHeaderField: "X-YouTube-Client-Version")
         request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
         request.setValue(token, forHTTPHeaderField: "X-Goog-Visitor-Id")
         let data: Data, response: URLResponse
@@ -243,7 +297,10 @@ actor StreamResolver {
 
     /// The best AAC/M4A audio-only format of the original soundtrack, or with Data Saver the
     /// lightest. AVPlayer cannot play the Opus/WebM formats, so they are never candidates.
-    static func pickAudio(_ root: JSON, videoId: String, quality: StreamQuality = .high) -> ResolvedStream? {
+    static func pickAudio(
+        _ root: JSON, videoId: String, quality: StreamQuality = .high,
+        client: Clients.PlayerClient = Clients.visionOS
+    ) -> ResolvedStream? {
         let formats = root["streamingData"]["adaptiveFormats"].array.filter {
             let mime = $0["mimeType"].string ?? ""
             return mime.hasPrefix("audio/mp4") && $0["url"].nonEmpty != nil
@@ -261,7 +318,7 @@ actor StreamResolver {
         return ResolvedStream(
             videoId: videoId,
             url: url,
-            userAgent: Clients.VisionOS.userAgent,
+            userAgent: client.userAgent,
             itag: best["itag"].int ?? 0,
             contentLength: best["contentLength"].string.flatMap { Int64($0) },
             duration: durationMs.map { $0 / 1000 } ?? root["videoDetails"]["lengthSeconds"].double,
