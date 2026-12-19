@@ -182,7 +182,7 @@ actor StreamResolver {
             return .refused
         }
         if !status.isEmpty, status != "OK" {
-            throw MusicError.unplayable(root["playabilityStatus"]["reason"].nonEmpty)
+            return .unavailable(.unplayable(root["playabilityStatus"]["reason"].nonEmpty))
         }
         // OK without streamingData is the bot check's other signature.
         guard root["streamingData"].exists else {
@@ -194,7 +194,7 @@ actor StreamResolver {
             choices = Choices(best: stream, light: Self.pickAudio(root, videoId: videoId, quality: .dataSaver) ?? stream)
         } else if let stream = ApprovedPlaybackExperiment.approvedCandidates(root, videoId: videoId, now: Date()).first {
             guard await servesLastByte(stream) == true else {
-                throw MusicError.unplayable("No playable audio")
+                return .unavailable(.unplayable("No playable audio"))
             }
             // The alternate format parser accepts an originally offered AAC rendition.
             // Leave its quality metadata intact; never mark it as Data Saver.
@@ -245,6 +245,7 @@ actor StreamResolver {
             "hl": "en", "gl": "US", "utcOffsetMinutes": 0, "visitorData": token,
         ]
         for (k, v) in clientIdentity.fields { client[k] = v }
+        if let sdk = clientIdentity.androidSDKVersion { client["androidSdkVersion"] = sdk }
         var body: [String: Any] = [
             "videoId": videoId,
             "context": ["client": client],

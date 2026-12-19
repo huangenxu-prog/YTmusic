@@ -53,10 +53,6 @@ jobs:
             printf '%s' "$verdict"
           }
           baseline="$(probe "$base/KodaCore" "$RUNNER_TEMP/exact-baseline.log")"
+          variant="$(probe "$GITHUB_WORKSPACE/KodaCore" "$RUNNER_TEMP/exact-experiment.log")"
           printf 'Baseline: %s\n' "$baseline"
-          if [[ "$baseline" == upstream-refused ]]; then
-            echo 'Experiment skipped: upstream refused the baseline request'
-          else
-            variant="$(probe "$GITHUB_WORKSPACE/KodaCore" "$RUNNER_TEMP/exact-experiment.log")"
-            printf 'Experiment: %s\n' "$variant"
-          fi
+          printf 'Experiment: %s\n' "$variant"

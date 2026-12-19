@@ -31,7 +31,7 @@ import Testing
     }
 
     @Test func rangeProbeReadsWholeObjectLength() throws {
-        let url = try #require(URL(string: "https://example.com")!)
+        let url = URL(string: "https://example.com")!
         let response = try #require(HTTPURLResponse(
             url: url, statusCode: 206, httpVersion: nil,
             headerFields: ["Content-Range": "bytes 0-0/987654"]

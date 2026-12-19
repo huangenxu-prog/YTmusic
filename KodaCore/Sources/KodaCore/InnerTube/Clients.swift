@@ -41,12 +41,14 @@ extension Clients {
         let id: String
         let userAgent: String
         let fields: [String: String]
+        let androidSDKVersion: Int?
         let sendsPlaybackNonce: Bool
     }
 
     static let visionOS = PlayerClient(
         name: VisionOS.name, version: VisionOS.version, id: VisionOS.id,
-        userAgent: VisionOS.userAgent, fields: VisionOS.fields, sendsPlaybackNonce: true
+        userAgent: VisionOS.userAgent, fields: VisionOS.fields,
+        androidSDKVersion: nil, sendsPlaybackNonce: true
     )
 
     /// Last-resort native client used by the Android resolver before iOS.
@@ -54,13 +56,12 @@ extension Clients {
         name: "ANDROID_VR", version: "1.65.10", id: "28",
         userAgent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
         fields: [
-            "androidSdkVersion": "32",
             "deviceMake": "Oculus",
             "deviceModel": "Quest 3",
             "osName": "Android",
             "osVersion": "12L",
         ],
-        sendsPlaybackNonce: false
+        androidSDKVersion: 32, sendsPlaybackNonce: false
     )
 
     /// Tried after ANDROID_VR for videos that client does not expose.
@@ -73,7 +74,7 @@ extension Clients {
             "osName": "iPhone",
             "osVersion": "18.1.0.22B83",
         ],
-        sendsPlaybackNonce: true
+        androidSDKVersion: nil, sendsPlaybackNonce: true
     )
 
     static let newPipeAndroidUserAgent =
