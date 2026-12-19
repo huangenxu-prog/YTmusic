@@ -7,9 +7,10 @@ enum ApprovedPlaybackExperiment {
     static func approvedCandidates(_ response: JSON, videoId: String, now: Date) -> [ResolvedStream] {
         guard response["playabilityStatus"]["status"].string == "OK",
               response["videoDetails"]["videoId"].string == videoId else { return [] }
-        return response["streamingData"]["formats"].array.compactMap { format in
+        let formats = response["streamingData"]["adaptiveFormats"].array + response["streamingData"]["formats"].array
+        return formats.compactMap { format in
             let mime = format["mimeType"].string ?? ""
-            guard mime.lowercased().hasPrefix("audio/mp4"),
+            guard mime.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("audio/mp4"),
                   let value = format["url"].nonEmpty, let url = URL(string: value),
                   url.scheme == "https", let host = url.host, host.hasSuffix(".googlevideo.com"),
                   url.user == nil, url.password == nil,

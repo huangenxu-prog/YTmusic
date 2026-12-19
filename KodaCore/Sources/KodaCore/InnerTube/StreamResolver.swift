@@ -164,12 +164,13 @@ actor StreamResolver {
         let choices: Choices
         if let stream = Self.pickAudio(root, videoId: videoId) {
             choices = Choices(best: stream, light: Self.pickAudio(root, videoId: videoId, quality: .dataSaver) ?? stream)
-        } else if let stream = try await ApprovedPlaybackExperiment.resolve(root, videoId: videoId) {
+        } else if let stream = ApprovedPlaybackExperiment.approvedCandidates(root, videoId: videoId, now: Date()).first {
             guard await servesLastByte(stream) == true else {
                 throw MusicError.unplayable("No playable audio")
             }
-            // The alternative validates one originally offered AAC rendition.
+            // The alternate format parser accepts an originally offered AAC rendition.
             // Leave its quality metadata intact; never mark it as Data Saver.
+            trace("stream resolver: alternate authorized AAC format")
             return .stream(Choices(best: stream, light: stream))
         } else {
             throw MusicError.unplayable("No playable audio")
