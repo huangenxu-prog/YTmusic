@@ -8,6 +8,38 @@ private actor ResolverAttemptRecorder {
 }
 
 @Suite struct MultiSourceResolverTests {
+    @Test func studioUnknownExpiryAllowsOnlyImmediateAuthorizedHTTPSPlayback() throws {
+        let trackData = try JSONSerialization.data(withJSONObject: [
+            "source": "tx", "sourceID": "fixture-id", "title": "Fixture", "artist": "Artist"
+        ])
+        let track = try JSONDecoder().decode(StudioPlaybackResolver.Track.self, from: trackData)
+        let now = Date(timeIntervalSince1970: 1000)
+        func decode(_ url: String, ttl: Int, id: String = "fixture-id", quality: String = "128k") throws -> ResolvedStream? {
+            let body = try JSONSerialization.data(withJSONObject: [
+                "url": url, "track_id": id, "resolved_source": "tx", "quality": quality, "expires_in": ttl
+            ])
+            return StudioPlaybackResolver.decodeStream(body, track: track, videoId: "fixture", serverHost: "studio.example.com", now: now)
+        }
+        let result = try decode("https://cdn.example.com/audio", ttl: 0)
+        let stream = try #require(result)
+        #expect(stream.source == .studioResolver)
+        #expect(stream.expiresAt == nil)
+        #expect(!stream.isFresh(at: now))
+        let rejected = try [
+            decode("http://cdn.example.com/audio", ttl: 0),
+            decode("https://studio.example.com/audio", ttl: 0),
+            decode("https://cdn.example.com/audio", ttl: 0, id: "wrong"),
+            decode("https://cdn.example.com/audio", ttl: 0, quality: "320k"),
+            decode("https://cdn.example.com/audio", ttl: -1),
+            decode("https://cdn.example.com/audio", ttl: 6),
+            decode("https://cdn.example.com/audio", ttl: 301)
+        ]
+        #expect(rejected.allSatisfy { $0 == nil })
+        let knownResult = try decode("https://cdn.example.com/audio", ttl: 30)
+        let known = try #require(knownResult)
+        #expect(known.isFresh(at: now))
+    }
+
     @Test func pairingChangeClearsOldSourceExclusions() async {
         let session = URLSession(configuration: .ephemeral)
         let identity = VisitorIdentity(session: session, suite: UUID().uuidString)
@@ -28,7 +60,7 @@ private actor ResolverAttemptRecorder {
     @Test func studioUsesPairedTLSOrigin() {
         let endpoint = URL(string: "https://fixture.invalid/ytmusic-coda/resolve")!
         #expect(StudioPlaybackResolver.studioOrigin(codaEndpoint: endpoint).absoluteString == "https://fixture.invalid")
-        #expect(StudioPlaybackResolver.studioOrigin(codaEndpoint: nil).host == "8.153.96.190")
+        #expect(StudioPlaybackResolver.studioOrigin(codaEndpoint: nil).host == "115.175.77.111")
     }
 
     @Test func freshManualPlaybackResetsEarlierFailures() async {

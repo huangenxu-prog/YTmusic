@@ -35,7 +35,7 @@ public struct ResolvedStream: Sendable, Equatable {
     public var source: StreamSource = .visionOS
 
     func isFresh(at now: Date = Date()) -> Bool {
-        guard let expiresAt else { return true }
+        guard let expiresAt else { return source != .studioResolver }
         return expiresAt.timeIntervalSince(now) > (source.isShortLived ? 4 : 10 * 60)
     }
 }
