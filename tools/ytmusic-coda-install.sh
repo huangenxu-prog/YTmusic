@@ -6,11 +6,14 @@ base=/opt/ytmusic-coda-bridge
 sock=/run/musicxstudio-coda/resolve.sock
 [[ -S "$sock" ]] || { echo "Coda socket not found"; exit 1; }
 group=$(stat -c %G "$sock")
+metadata_sock=/run/musicxstudio-metadata/query.sock
+[[ -S "$metadata_sock" ]] || { echo "Metadata socket not found"; exit 1; }
+metadata_group=$(stat -c %G "$metadata_sock")
 install -d -m 755 "$base"
 if [[ -f "$(dirname "$0")/ytmusic-coda-bridge.py" ]]; then
     install -m 644 "$(dirname "$0")/ytmusic-coda-bridge.py" "$base/bridge.py"
 else
-    curl -fsSL 'https://raw.githubusercontent.com/huangenxu-prog/YTmusic/experiment/dual-resolver/tools/ytmusic-coda-bridge.py' -o "$base/bridge.py"
+    curl -fsSL --connect-timeout 10 --max-time 30 'https://raw.githubusercontent.com/huangenxu-prog/YTmusic/experiment/dual-resolver/tools/ytmusic-coda-bridge.py' -o "$base/bridge.py"
 fi
 python3 -m py_compile "$base/bridge.py"
 if [[ ! -f "$base/token.env" ]]; then
@@ -19,10 +22,10 @@ fi
 cat >/etc/systemd/system/ytmusic-coda-bridge.service <<EOF
 [Unit]
 Description=YTmusic Coda public-track matching bridge
-After=network-online.target musicxstudio-coda.service
+After=network-online.target musicxstudio-coda.service musicxstudio-metadata-bridge.service
 [Service]
 DynamicUser=yes
-SupplementaryGroups=$group
+SupplementaryGroups=$group $metadata_group
 EnvironmentFile=$base/token.env
 ExecStart=/usr/bin/python3 $base/bridge.py
 Restart=on-failure
@@ -56,7 +59,7 @@ for p in set(x.resolve() for x in paths if x.is_file()):
         if not re.search(r'\blisten\s+[^;]*\b443\b',block) or not re.search(r'proxy_pass\s+http://(?:127\.0\.0\.1|localhost):8734\b',block):
             continue
         names=re.search(r'\bserver_name\s+([^;]+);',block)
-        host=next((n for n in names[1].split() if re.fullmatch(r'[A-Za-z0-9.-]+\.[A-Za-z]{2,}',n)),None) if names else None
+        host=next((n for n in names[1].split() if re.fullmatch(r'(?:[A-Za-z0-9.-]+\.[A-Za-z]{2,}|(?:[0-9]{1,3}\.){3}[0-9]{1,3})',n)),None) if names else None
         if host: found.append((p,raw,pos,host,block))
 if len(found)!=1:
     raise SystemExit("Cannot identify a unique HTTPS MusicXStudio vhost; rerun with its nginx site file as argument.")

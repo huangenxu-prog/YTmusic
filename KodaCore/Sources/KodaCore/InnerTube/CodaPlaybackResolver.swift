@@ -33,8 +33,7 @@ enum CodaPlaybackResolver {
 
     static func resolve(_ song: Song, session: URLSession) async throws -> ResolvedStream? {
         guard let (endpoint, token) = CodaResolverConfiguration.configuration,
-              !song.title.isEmpty, !song.artistLine.isEmpty,
-              !song.isVideo, let duration = song.duration, duration.isFinite, duration > 0
+              !song.title.isEmpty, !song.artistLine.isEmpty
         else { return nil }
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 7)
         request.httpMethod = "POST"
@@ -42,10 +41,8 @@ enum CodaPlaybackResolver {
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "videoId": song.id, "title": song.title, "artist": song.artistLine,
-            "duration": duration, "album": song.album?.title ?? ""
+            "videoId": song.id, "title": song.title, "artist": song.artistLine
         ])
-        let started = Date()
         do {
             let (data, response) = try await session.data(for: request)
             try Task.checkCancellation()
@@ -57,7 +54,6 @@ enum CodaPlaybackResolver {
                   let url = reply.url, let host = url.host?.lowercased(),
                   url.scheme == "https", url.user == nil, url.password == nil,
                   url.port == nil || url.port == 443,
-                  let seconds = reply.duration, seconds.isFinite, abs(seconds - duration) <= 4,
                   let ttl = reply.expiresIn, (6...30).contains(ttl)
             else { return nil }
             let qqHosts = ["isure.stream.qqmusic.qq.com", "dl.stream.qqmusic.qq.com",
@@ -66,7 +62,8 @@ enum CodaPlaybackResolver {
             guard (reply.platform == "tx" && qqHosts.contains(host)) ||
                   (reply.platform == "wy" && (host.hasSuffix(".music.126.net") || host.hasSuffix(".music.163.com")))
             else { return nil }
-            let expires = started.addingTimeInterval(Double(ttl))
+            let seconds = reply.duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            let expires = Date().addingTimeInterval(Double(ttl) - 2)
             guard expires.timeIntervalSinceNow > 4 else { return nil }
             return ResolvedStream(videoId: song.id, url: url, userAgent: "MusicXStudio-Coda-Pilot/0.1",
                                   itag: 0, contentLength: nil, duration: seconds,

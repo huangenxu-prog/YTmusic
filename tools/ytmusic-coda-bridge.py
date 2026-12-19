@@ -11,66 +11,88 @@ import threading
 import time
 import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
 TOKEN = os.environ["YTMUSIC_CODA_TOKEN"]
 SOCKET = "/run/musicxstudio-coda/resolve.sock"
+METADATA_SOCKET = "/run/musicxstudio-metadata/query.sock"
 SLOTS = threading.BoundedSemaphore(2)
 
 def norm(s):
-    return " ".join(unicodedata.normalize("NFKC", html.unescape(str(s or ""))).casefold().split())
+    raw = unicodedata.normalize("NFKC", html.unescape(str(s or ""))).casefold()
+    return "".join(c for c in raw if c.isalnum())
+
+def title_keys(s):
+    # Presentation annotations are not part of the song title; retain other version names.
+    raw = unicodedata.normalize("NFKC", str(s or "")).strip()
+    base = re.sub(r"\s*[\(\[【]\s*(?:女生版|女声版|男生版|男声版|official audio|official music video|官方音频|官方MV)\s*[\)\]】]\s*$", "", raw, flags=re.I)
+    return {norm(raw), norm(base)} - {""}
 
 def artists(s):
-    return sorted(norm(x) for x in re.split(r"\s*(?: / |,|、|，| & | feat\.? )\s*", s, flags=re.I) if norm(x))
+    return sorted(norm(x) for x in re.split(r"\s*(?:/|,|、|，| & | feat\.? )\s*", s, flags=re.I) if norm(x))
 
-def get_json(url, timeout=2.0):
-    req = Request(url, headers={"Accept":"application/json", "User-Agent":"MusicXStudio-Coda-Bridge/1"})
-    with urlopen(req, timeout=timeout) as r:
-        raw = r.read(1024 * 1024 + 1)
-        if len(raw) > 1024 * 1024:
-            raise ValueError("metadata too large")
-        return json.loads(raw)
+def seconds(value):
+    if isinstance(value, str) and re.fullmatch(r"\d{1,4}:\d{2}", value):
+        m,s = map(int,value.split(":"))
+        value = m*60+s
+    if type(value) in (int,float) and math.isfinite(value) and value>0:
+        return value
+    return None
+
+def metadata_rows(value, depth=0):
+    # Official extension returns MusicInfo records inside its paginated result.
+    if depth>8:
+        return
+    if isinstance(value,list):
+        for item in value:
+            yield from metadata_rows(item,depth+1)
+    elif isinstance(value,dict):
+        if isinstance(value.get("meta"),dict) and isinstance(value.get("name"),str) and isinstance(value.get("singer"),str):
+            yield value
+        else:
+            for item in value.values():
+                if isinstance(item,(dict,list)):
+                    yield from metadata_rows(item,depth+1)
 
 def search(platform, keyword):
-    try:
-        if platform == "wy":
-            obj = get_json("https://music.163.com/api/search/get/web?" + urlencode(
-                {"s":keyword,"type":1,"limit":15,"offset":0}))
-            for row in obj.get("result", {}).get("songs", []):
-                yield (str(row["id"]),row["name"],
-                       " / ".join(a["name"] for a in row.get("artists",row.get("ar",[]))),
-                       (row.get("album") or row.get("al") or {}).get("name",""),
-                       float(row.get("duration",row.get("dt",0)))/1000)
-        else:
-            body = {"comm":{"uin":"0","format":"json","ct":24,"cv":0},
-                    "req_0":{"module":"music.search.SearchCgiService","method":"DoSearchForQQMusicDesktop",
-                             "param":{"query":keyword,"page_num":1,"num_per_page":15,"search_type":0}}}
-            obj = get_json("https://u.y.qq.com/cgi-bin/musicu.fcg?" + urlencode(
-                {"format":"json","data":json.dumps(body,separators=(",",":"))}))
-            for row in obj.get("req_0",{}).get("data",{}).get("body",{}).get("song",{}).get("list",[]):
-                yield (str(row["mid"]),row.get("title") or row["name"],
-                       " / ".join(a["name"] for a in row.get("singer",[])),
-                       (row.get("album") or {}).get("name",""),float(row.get("interval",0)))
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return
+    req = {"action":"musicSearch","source":platform,"name":keyword[:128],"page":1,"limit":30}
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+        sock.settimeout(3.4)
+        sock.connect(METADATA_SOCKET)
+        sock.sendall(json.dumps(req,ensure_ascii=False).encode()+b"\n")
+        with sock.makefile("rb") as f:
+            line=f.readline(16000001)
+        if len(line)>16000000:
+            raise ValueError("metadata response limit")
+    reply=json.loads(line)
+    if reply.get("ok") is not True:
+        raise ValueError("metadata unavailable")
+    for row in metadata_rows(reply.get("result")):
+        meta=row["meta"]
+        if meta.get("source")!=platform:
+            continue
+        sid=str(meta.get("musicId") or "")
+        if platform=="tx" and not re.fullmatch(r"[A-Za-z0-9]{1,64}",sid):
+            continue
+        if platform=="wy" and not re.fullmatch(r"[1-9][0-9]{0,18}",sid):
+            continue
+        yield sid,row["name"],row["singer"],seconds(row.get("interval"))
 
 def matches(platform, q):
-    rows = []
-    for sid, title, artist, album, duration in search(platform,q["title"]+" "+q["artist"]):
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",sid):
-            continue
-        if norm(title) != norm(q["title"]) or artists(artist) != artists(q["artist"]):
-            continue
-        if not math.isfinite(duration) or abs(duration-q["duration"]) > 4:
-            continue
-        rank = (int(bool(q.get("album")) and norm(album) == norm(q["album"])), -abs(duration-q["duration"]))
-        rows.append((rank, sid, duration))
-    rows.sort(reverse=True)
-    # Avoid choosing between equally plausible different recordings.
-    if len(rows)>1 and rows[0][0]==rows[1][0] and rows[0][1]!=rows[1][1]:
-        return None
-    return rows[0] if rows else None
+    matched=[]
+    seen=set()
+    count=0
+    try:
+        for sid,title,artist,duration in search(platform,q["title"]+" "+q["artist"]):
+            count+=1
+            if sid in seen or not title_keys(title)&title_keys(q["title"]) or artists(artist)!=artists(q["artist"]):
+                continue
+            seen.add(sid)
+            # Exact spelling first, then equivalent display annotations. No album/duration filter.
+            matched.append((int(norm(title)==norm(q["title"])),sid,duration))
+        print(f"coda metadata platform={platform} rows={count} matches={len(matched)}",flush=True)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+        print(f"coda metadata platform={platform} error={type(exc).__name__}",flush=True)
+    return sorted(matched,key=lambda row:-row[0])
 
 def worker(platform, sid, timeout):
     if timeout <= 0:
@@ -85,27 +107,30 @@ def worker(platform, sid, timeout):
             if len(line)>16384:
                 return None
             answer = json.loads(line)
+        print(f"coda worker platform={platform} status={answer.get('status','unknown')}",flush=True)
         if (answer.get("status")=="ok" and answer.get("version")==1
             and answer.get("platform")==platform and answer.get("source_id")==sid
             and answer.get("quality")=="128k" and answer.get("public_full_track_verified") is True
             and type(answer.get("expires_in")) is int and 6<=answer["expires_in"]<=30):
             return answer
-    except (OSError, ValueError, TypeError):
-        pass
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"coda worker platform={platform} error={type(exc).__name__}",flush=True)
     return None
 
 def resolve(q):
-    end = time.monotonic()+5.5
+    end = time.monotonic()+6.3
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         futures = {p:pool.submit(matches,p,q) for p in ("wy","tx")}
-        candidates = []
-        for p,f in futures.items():
-            result = f.result()
-            if result:
-                rank,sid,duration=result
-                candidates.append((rank,p,sid,duration))
-    for _,p,sid,duration in sorted(candidates,reverse=True):
-        answer = worker(p,sid,end-time.monotonic())
+        groups = {p:f.result() for p,f in futures.items()}
+    # Alternate platforms rather than exhaust one; preserve metadata provider order.
+    candidates = [(rank,p,sid,duration) for idx in range(max(map(len,groups.values()),default=0))
+                  for p,rows in groups.items() if idx<len(rows)
+                  for rank,sid,duration in [rows[idx]]]
+    candidates.sort(key=lambda row:-row[0])
+    for _,p,sid,duration in candidates:
+        if end-time.monotonic()<0.25:
+            break
+        answer=worker(p,sid,end-time.monotonic())
         if answer:
             return {"status":"ok","videoId":q["videoId"],"url":answer["url"],
                     "platform":p,"duration":duration,"expiresIn":answer["expires_in"],
@@ -125,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
     def do_GET(self):
         self.send(200 if self.path=="/ytmusic-coda/health" else 404,
-                  {"status":"ok","version":1} if self.path=="/ytmusic-coda/health" else {"status":"not_found"})
+                  {"status":"ok","version":2} if self.path=="/ytmusic-coda/health" else {"status":"not_found"})
     def do_POST(self):
         if self.path!="/ytmusic-coda/resolve":
             return self.send(404,{"status":"not_found"})
@@ -142,10 +167,6 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(q,dict) or not all(isinstance(q.get(k),str) and 0<len(q[k])<=256 for k in ("videoId","title","artist")):
                 raise ValueError()
             if not re.fullmatch(r"[A-Za-z0-9_-]{11}",q["videoId"]):
-                raise ValueError()
-            if type(q.get("duration")) not in (float,int) or not 1<=q["duration"]<=7200:
-                raise ValueError()
-            if not isinstance(q.get("album",""),str) or len(q.get("album",""))>256:
                 raise ValueError()
             self.send(200,resolve(q))
         except (ValueError,TypeError,KeyError):
