@@ -3,6 +3,12 @@ import Testing
 @testable import KodaCore
 
 @Suite struct MultiSourceResolverTests {
+    @Test func clientsMapToRotationSources() {
+        #expect(StreamResolver.source(for: Clients.visionOS) == .visionOS)
+        #expect(StreamResolver.source(for: Clients.androidVR) == .androidVR)
+        #expect(StreamResolver.source(for: Clients.iOS) == .iOS)
+    }
+
     @Test func streamUserAgentFollowsResolvingClient() throws {
         let vision = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?c=VISIONOS"))
         let vr = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?c=ANDROID_VR"))

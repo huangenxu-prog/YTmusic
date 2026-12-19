@@ -123,7 +123,8 @@ enum IndependentAudioFallback {
                 userAgent: Clients.userAgent(for: candidate.url),
                 itag: query.first(where: { $0.name == "itag" })?.value.flatMap(Int.init) ?? 0,
                 contentLength: length,
-                duration: nil, loudnessDb: nil, expiresAt: expiry
+                duration: nil, loudnessDb: nil, expiresAt: expiry,
+                source: .independentExtractor
             )
         } catch {
             return nil

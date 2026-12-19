@@ -1,5 +1,9 @@
 import Foundation
 
+public enum StreamSource: String, Sendable, Hashable {
+    case visionOS, independentExtractor, androidVR, iOS
+}
+
 public struct ResolvedStream: Sendable, Equatable {
     public var videoId: String
     public var url: URL
@@ -16,6 +20,8 @@ public struct ResolvedStream: Sendable, Equatable {
     public var isDataSaver = false
     /// A progressive MP4 used only as the last playback fallback when no audio-only URL exists.
     public var isMuxed = false
+    /// The resolver tier that produced this URL, used to rotate after a real playback failure.
+    public var source: StreamSource = .visionOS
 
     func isFresh(at now: Date = Date()) -> Bool {
         guard let expiresAt else { return true }
@@ -55,6 +61,8 @@ actor StreamResolver {
     private var cache: [String: Choices] = [:]
     private var inFlight: [String: Task<Choices, Error>] = [:]
     private var videoCache: [String: VideoStream] = [:]
+    private var failedSources: [String: (sources: Set<StreamSource>, updatedAt: Date)] = [:]
+    private static let failedSourceLifetime: TimeInterval = 10 * 60
 
     init(session: URLSession, identity: VisitorIdentity) {
         self.session = session
@@ -123,50 +131,70 @@ actor StreamResolver {
     }
 
     func invalidate(_ videoId: String, refusedIdentity: Bool) async {
+        if let source = cache[videoId]?.best.source {
+            var failure = activeFailures(for: videoId)
+            failure.insert(source)
+            failedSources[videoId] = (failure, Date())
+            trace("stream resolver: playback failed from \(source.rawValue); rotating source")
+        }
         cache[videoId] = nil
         if refusedIdentity, let token = await identity.cached {
             _ = await identity.replace(token)
         }
     }
 
+    private func activeFailures(for videoId: String, now: Date = Date()) -> Set<StreamSource> {
+        guard let failure = failedSources[videoId],
+              now.timeIntervalSince(failure.updatedAt) < Self.failedSourceLifetime
+        else {
+            failedSources[videoId] = nil
+            return []
+        }
+        return failure.sources
+    }
+
     private func fetch(_ videoId: String) async throws -> Choices {
         guard let initialToken = await identity.current() else { throw MusicError.network }
+        let excluded = activeFailures(for: videoId)
         var fallbackToken = initialToken
         var finalError: MusicError = .botCheck
 
-        switch try await attempt(videoId, token: initialToken) {
-        case .stream(let choices):
-            return choices
-        case .unavailable(let error):
-            finalError = error
-        case .refused:
-            if let fresh = await identity.replace(initialToken), fresh != initialToken {
-                fallbackToken = fresh
-                switch try await attempt(videoId, token: fresh) {
-                case .stream(let choices):
-                    return choices
-                case .unavailable(let error):
-                    finalError = error
-                case .refused:
-                    finalError = .botCheck
+        if !excluded.contains(.visionOS) {
+            switch try await attempt(videoId, token: initialToken) {
+            case .stream(let choices):
+                return choices
+            case .unavailable(let error):
+                finalError = error
+            case .refused:
+                if let fresh = await identity.replace(initialToken), fresh != initialToken {
+                    fallbackToken = fresh
+                    switch try await attempt(videoId, token: fresh) {
+                    case .stream(let choices):
+                        return choices
+                    case .unavailable(let error):
+                        finalError = error
+                    case .refused:
+                        finalError = .botCheck
+                    }
                 }
             }
         }
 
-        // The Android resolver's NewPipe tier becomes an independent YouTubeKit
-        // extraction on Apple platforms. It owns its client chain and does not
-        // reuse the primary response.
-        if let choices = try await IndependentAudioFallback.resolve(
-            videoId, session: session, timeout: .seconds(8)
-        ) {
+        if !excluded.contains(.independentExtractor),
+           let choices = try await IndependentAudioFallback.resolve(
+               videoId, session: session, timeout: .seconds(8)
+           ) {
             trace("stream resolver: independent extractor fallback")
             return choices
         }
 
-        // Preserve the Android resolver's final native-client order.
-        if let choices = try await nativeFallback(videoId, token: fallbackToken) {
+        if let choices = try await nativeFallback(videoId, token: fallbackToken, excluding: excluded) {
             return choices
         }
+
+        // Every source has either failed playback or failed resolution. Forget
+        // the rotation so a later manual play starts a fresh cycle.
+        failedSources[videoId] = nil
         throw finalError
     }
 
@@ -217,8 +245,12 @@ actor StreamResolver {
         return .stream(choices)
     }
 
-    private func nativeFallback(_ videoId: String, token: String) async throws -> Choices? {
+    private func nativeFallback(
+        _ videoId: String, token: String, excluding: Set<StreamSource>
+    ) async throws -> Choices? {
         for client in [Clients.androidVR, Clients.iOS] {
+            let source = Self.source(for: client)
+            if excluding.contains(source) { continue }
             let root: JSON
             do {
                 root = try await player(videoId, token: token, clientIdentity: client)
@@ -339,7 +371,16 @@ actor StreamResolver {
             loudnessDb: best["loudnessDb"].double,
             expiresAt: expire,
             isDataSaver: quality == .dataSaver,
-            isMuxed: muxed)
+            isMuxed: muxed,
+            source: Self.source(for: client))
+    }
+
+    static func source(for client: Clients.PlayerClient) -> StreamSource {
+        switch client.name.uppercased() {
+        case "ANDROID_VR": return .androidVR
+        case "IOS": return .iOS
+        default: return .visionOS
+        }
     }
 
     private static func nonce(_ length: Int) -> String {
