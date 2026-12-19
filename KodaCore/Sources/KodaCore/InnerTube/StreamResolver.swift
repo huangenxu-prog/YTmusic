@@ -46,7 +46,7 @@ actor StreamResolver {
     private let session: URLSession
     private let identity: VisitorIdentity
     /// Both formats come from one `/player` answer, so both are kept and either is served.
-    struct Choices {
+    struct Choices: Sendable {
         var best: ResolvedStream
         var light: ResolvedStream
 
@@ -182,7 +182,7 @@ actor StreamResolver {
 
         if !excluded.contains(.independentExtractor),
            let choices = try await IndependentAudioFallback.resolve(
-               videoId, session: session, timeout: .seconds(8)
+               videoId, timeout: .seconds(8)
            ) {
             trace("stream resolver: independent extractor fallback")
             return choices

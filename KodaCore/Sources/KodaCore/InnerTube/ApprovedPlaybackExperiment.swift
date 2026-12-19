@@ -54,81 +54,92 @@ enum ApprovedPlaybackExperiment {
 }
 
 
-/// Apple-platform equivalent of the Android resolver's independent NewPipe tier.
-/// YouTubeKit performs its own watch-page, player-client and signature extraction;
-/// this code only selects a native AAC stream and supplies the metadata Koda's cache needs.
+/// Apple-platform counterpart of the independent NewPipe tier. Keep the
+/// caller's wait bounded even if the extractor is slow to acknowledge cancellation.
 enum IndependentAudioFallback {
-    private struct TimedOut: Error {}
-
     static func resolve(
-        _ videoId: String, session: URLSession, timeout: Duration
+        _ videoId: String, timeout: Duration
     ) async throws -> StreamResolver.Choices? {
-        let streams: [YouTubeKit.Stream]
-        do {
-            streams = try await withThrowingTaskGroup(of: [YouTubeKit.Stream].self) { group in
-                group.addTask {
-                    try await YouTube(videoID: videoId, methods: [.local]).streams
-                }
-                group.addTask {
-                    try await Task.sleep(for: timeout)
-                    throw TimedOut()
-                }
-                guard let first = try await group.next() else { throw TimedOut() }
-                group.cancelAll()
-                return first
+        try await withinBudget(timeout) {
+            let streams = try await YouTube(videoID: videoId, methods: [.local]).streams
+            let playable = streams.filter {
+                $0.includesAudioTrack && $0.isNativelyPlayable &&
+                ($0.fileExtension == .m4a || $0.fileExtension == .mp4)
             }
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
+            let audio = playable.filter { !$0.includesVideoTrack }.sorted { bitrate($0) < bitrate($1) }
+            // Like the Android playback path, use a progressive stream only if
+            // no native audio-only rendition is present. It is not a download.
+            guard let high = audio.last ?? playable.first(where: { $0.includesVideoTrack }) else { return nil }
+            let low = audio.first ?? high
+            try await high.waitUntilAvailable()
             try Task.checkCancellation()
-            return nil
+            guard let best = resolved(high, videoId: videoId) else { return nil }
+            // Don't delay the already available best rendition for a second
+            // choice. A not-yet-available low rendition can safely use best.
+            var light = low.availableAt <= Date() ? (resolved(low, videoId: videoId) ?? best) : best
+            light.isDataSaver = light.url != best.url
+            return StreamResolver.Choices(best: best, light: light)
         }
+    }
 
-        let audio = streams.filter {
-            $0.includesAudioTrack && !$0.includesVideoTrack &&
-            $0.isNativelyPlayable && ($0.fileExtension == .m4a || $0.fileExtension == .mp4)
+    /// A structured task group must join its children at exit, even after
+    /// cancelAll. Race the returned value instead, not the lifetime of work.
+    static func withinBudget<Value: Sendable>(
+        _ timeout: Duration, operation: @escaping @Sendable () async throws -> Value?
+    ) async throws -> Value? {
+        try Task.checkCancellation()
+        let (results, continuation) = AsyncStream<Value>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        let work = Task.detached {
+            do {
+                if let result = try await operation(), !Task.isCancelled {
+                    continuation.yield(result)
+                }
+            } catch {
+                // An extractor failure means the next tier can run.
+            }
+            continuation.finish()
         }
-        guard !audio.isEmpty else { return nil }
-        let ordered = audio.sorted { bitrate($0) < bitrate($1) }
-        guard let high = await resolved(ordered.last!, videoId: videoId, session: session) else { return nil }
-        let low = await resolved(ordered.first!, videoId: videoId, session: session) ?? high
-        var light = low
-        light.isDataSaver = low.url != high.url
-        return StreamResolver.Choices(best: high, light: light)
+        let timer = Task.detached {
+            do { try await Task.sleep(for: timeout) } catch { return }
+            continuation.finish()
+        }
+        defer {
+            work.cancel()
+            timer.cancel()
+            continuation.finish()
+        }
+        var iterator = results.makeAsyncIterator()
+        let result = await iterator.next()
+        try Task.checkCancellation()
+        return result
     }
 
     private static func bitrate(_ stream: YouTubeKit.Stream) -> Int {
         stream.averageBitrate ?? stream.bitrate ?? 0
     }
 
-    private static func resolved(
-        _ candidate: YouTubeKit.Stream, videoId: String, session: URLSession
-    ) async -> ResolvedStream? {
-        do {
-            try await candidate.waitUntilAvailable()
-            var request = URLRequest(url: candidate.url)
-            request.timeoutInterval = 6
-            request.setValue(Clients.userAgent(for: candidate.url), forHTTPHeaderField: "User-Agent")
-            request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-            let (_, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse,
-                  http.statusCode == 206 || http.statusCode == 200 else { return nil }
-            let length = totalLength(http)
-            guard let length, length > 0 else { return nil }
-            let query = URLComponents(url: candidate.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            let expiry = query.first(where: { $0.name == "expire" })?.value
-                .flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
-            return ResolvedStream(
-                videoId: videoId, url: candidate.url,
-                userAgent: Clients.userAgent(for: candidate.url),
-                itag: query.first(where: { $0.name == "itag" })?.value.flatMap(Int.init) ?? 0,
-                contentLength: length,
-                duration: nil, loudnessDb: nil, expiresAt: expiry,
-                source: .independentExtractor
-            )
-        } catch {
-            return nil
-        }
+    private static func resolved(_ candidate: YouTubeKit.Stream, videoId: String) -> ResolvedStream? {
+        resolvedURL(candidate.url, videoId: videoId, muxed: candidate.includesVideoTrack)
+    }
+
+    // No media request on the playback critical path. AVPlayer can open a
+    // stream without a known length; the download path probes only if needed.
+    static func resolvedURL(_ url: URL, videoId: String, muxed: Bool) -> ResolvedStream? {
+        guard url.scheme == "https", url.user == nil, url.password == nil,
+              let host = url.host, host.hasSuffix(".googlevideo.com") else { return nil }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first(where: { $0.name == name })?.value }
+        let length = value("clen").flatMap(Int64.init).flatMap { $0 > 0 ? $0 : nil }
+        let duration = value("dur").flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let expiry = value("expire").flatMap(Double.init).flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil }
+        let stream = ResolvedStream(
+            videoId: videoId, url: url, userAgent: Clients.userAgent(for: url),
+            itag: value("itag").flatMap(Int.init) ?? 0,
+            contentLength: muxed ? nil : length, duration: duration,
+            loudnessDb: nil, expiresAt: expiry, isMuxed: muxed,
+            source: .independentExtractor
+        )
+        return stream.isFresh() ? stream : nil
     }
 
     static func totalLength(_ response: HTTPURLResponse) -> Int64? {

@@ -199,13 +199,25 @@ public final class Downloads {
         while !Task.isCancelled {
             if store.entry(id)?.isComplete == true { break }
             do {
-                let stream = try await music.stream(for: id, quality: quality)
+                var stream = try await music.stream(for: id, quality: quality)
                 guard !stream.isMuxed else {
                     throw MusicError.unplayable("Audio-only stream unavailable for download")
                 }
+                // Only a download needs the exact size up front. Keep this
+                // additional request off the normal playback path.
+                if stream.contentLength == nil {
+                    var request = URLRequest(url: stream.url)
+                    request.timeoutInterval = 6
+                    request.setValue(stream.userAgent, forHTTPHeaderField: "User-Agent")
+                    request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+                    let (_, response) = try await session.data(for: request)
+                    guard let http = response as? HTTPURLResponse,
+                          http.statusCode == 200 || http.statusCode == 206,
+                          let length = IndependentAudioFallback.totalLength(http), length > 0
+                    else { throw URLError(.badServerResponse) }
+                    stream.contentLength = length
+                }
                 store.prepare(stream, song: song)
-                // Without its length the file can't be laid out; a later answer may have it.
-                guard stream.contentLength != nil else { throw MusicError.network }
                 states[id] = .downloading(progress(id))
                 try await Self.fill(id, from: stream, session: session, store: store) { [weak self] in
                     guard let self, self.states[id] != nil else { return }

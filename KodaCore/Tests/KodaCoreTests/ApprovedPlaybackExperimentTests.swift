@@ -74,3 +74,38 @@ import Testing
         #expect(StreamResolver.Choices(best: best, light: light).freshPick(.dataSaver, at: now) == light)
     }
 }
+
+@Suite struct IndependentAudioFallbackBudgetTests {
+    @Test func successfulValueReturnsImmediately() async throws {
+        let value: Int? = try await IndependentAudioFallback.withinBudget(.seconds(2)) { 42 }
+        #expect(value == 42)
+    }
+
+    @Test func timeoutDoesNotJoinUncooperativeExtractor() async throws {
+        let clock = ContinuousClock()
+        let start = clock.now
+        let value: Int? = try await IndependentAudioFallback.withinBudget(.milliseconds(80)) {
+            // Deliberately ignore cancellation, like a blocking extractor.
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 2) { continuation.resume() }
+            }
+            return 7
+        }
+        #expect(value == nil)
+        #expect(start.duration(to: clock.now) < .seconds(1))
+    }
+
+    @Test func URLMetadataAndMuxedPlayback() throws {
+        let url = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?itag=140&clen=120000&dur=200.4&expire=4102444800"))
+        let audio = try #require(IndependentAudioFallback.resolvedURL(url, videoId: "fixture", muxed: false))
+        #expect(audio.itag == 140)
+        #expect(audio.contentLength == 120000)
+        #expect(audio.duration == 200.4)
+        #expect(audio.source == .independentExtractor)
+        let muxed = try #require(IndependentAudioFallback.resolvedURL(url, videoId: "fixture", muxed: true))
+        #expect(muxed.isMuxed)
+        #expect(muxed.contentLength == nil)
+        let unknownLength = try #require(URL(string: "https://r1.googlevideo.com/videoplayback?itag=140"))
+        #expect(IndependentAudioFallback.resolvedURL(unknownLength, videoId: "fixture", muxed: false) != nil)
+    }
+}
