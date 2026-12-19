@@ -8,6 +8,29 @@ private actor ResolverAttemptRecorder {
 }
 
 @Suite struct MultiSourceResolverTests {
+    @Test func pairingChangeClearsOldSourceExclusions() async {
+        let session = URLSession(configuration: .ephemeral)
+        let identity = VisitorIdentity(session: session, suite: UUID().uuidString)
+        let resolver = StreamResolver(session: session, identity: identity)
+        let initial = await resolver.synchronizeProviderConfiguration(["", "", ""])
+        #expect(initial)
+        await resolver.invalidate("sample-id", refusedIdentity: true, source: .vpsResolver)
+        let unchanged = await resolver.synchronizeProviderConfiguration(["", "", ""])
+        #expect(!unchanged)
+        let before = await resolver.activeFailures("sample-id")
+        #expect(!before.isEmpty)
+        let changed = await resolver.synchronizeProviderConfiguration(["https://fixture.invalid/ytmusic-coda/resolve", "fixture", ""])
+        #expect(changed)
+        let after = await resolver.activeFailures("sample-id")
+        #expect(after.isEmpty)
+    }
+
+    @Test func studioUsesPairedTLSOrigin() {
+        let endpoint = URL(string: "https://fixture.invalid/ytmusic-coda/resolve")!
+        #expect(StudioPlaybackResolver.studioOrigin(codaEndpoint: endpoint).absoluteString == "https://fixture.invalid")
+        #expect(StudioPlaybackResolver.studioOrigin(codaEndpoint: nil).host == "8.153.96.190")
+    }
+
     @Test func freshManualPlaybackResetsEarlierFailures() async {
         let session = URLSession(configuration: .ephemeral)
         let identity = VisitorIdentity(session: session, suite: UUID().uuidString)

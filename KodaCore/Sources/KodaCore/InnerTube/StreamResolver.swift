@@ -65,6 +65,28 @@ actor StreamResolver {
     private var cache: [String: Choices] = [:]
     private var inFlight: [String: (id: UUID, task: Task<Choices, Error>)] = [:]
     private var failedSources: [String: (Set<StreamSource>, Date)] = [:]
+    private var providerConfiguration: [String] = []
+    private var configurationGeneration = 0
+
+    /// Pairing changes invalidate lower-tier results and speculative requests from the old configuration.
+    /// Credentials are compared in memory only; never included in diagnostics.
+    @discardableResult func synchronizeProviderConfiguration(_ values: [String]) -> Bool {
+        guard providerConfiguration != values else { return false }
+        providerConfiguration = values
+        configurationGeneration += 1
+        cache.removeAll()
+        failedSources.removeAll()
+        for running in inFlight.values { running.task.cancel() }
+        inFlight.removeAll()
+        ResolverDiagnostics.event("stream resolver: provider configuration changed; cleared prior results")
+        return true
+    }
+
+    private func refreshProviderConfiguration() {
+        let coda = CodaResolverConfiguration.configuration
+        let vps = VPSResolverConfiguration.token
+        synchronizeProviderConfiguration([coda?.0.absoluteString ?? "", coda?.1 ?? "", vps ?? ""])
+    }
 
     static func orderedSources(hasSong: Bool, excluding: Set<StreamSource> = []) -> [StreamSource] {
         let order: [StreamSource] = hasSong ? [.codaResolver, .studioResolver, .vpsResolver, .visionOS] : [.vpsResolver, .visionOS]
@@ -78,6 +100,8 @@ actor StreamResolver {
 
     func resolve(_ videoId: String, quality: StreamQuality = .high, song: Song? = nil, freshPlaybackAttempt: Bool = false) async throws -> ResolvedStream {
         guard song == nil || song?.id == videoId else { throw MusicError.unplayable("Mismatched song metadata") }
+        refreshProviderConfiguration()
+        let configGeneration = configurationGeneration
         let key = song == nil ? videoId : videoId + "|playback"
         if freshPlaybackAttempt, song != nil { resetPlaybackAttempt(videoId) }
         if let cached = cache[key] {
@@ -91,7 +115,9 @@ actor StreamResolver {
         }
         if let running = inFlight[key] {
             trace("stream resolver: joining existing request")
-            return try await running.task.value.pick(quality)
+            let choices = try await running.task.value
+            guard configGeneration == configurationGeneration else { throw CancellationError() }
+            return choices.pick(quality)
         }
         trace("stream resolver: requesting a new playback response")
         let requestID = UUID()
@@ -99,7 +125,7 @@ actor StreamResolver {
         inFlight[key] = (requestID, task)
         defer { if inFlight[key]?.id == requestID { inFlight[key] = nil } }
         let choices = try await task.value
-        guard inFlight[key]?.id == requestID else { throw CancellationError() }
+        guard configGeneration == configurationGeneration, inFlight[key]?.id == requestID else { throw CancellationError() }
         cache[key] = choices
         if cache.count > 200 { cache = cache.filter { $0.value.best.isFresh() } }
         return choices.pick(quality)
