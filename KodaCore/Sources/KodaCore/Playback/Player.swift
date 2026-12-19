@@ -657,14 +657,11 @@ public final class Player {
 
     private func skipBroken(_ item: QueueItem, message: String) {
         guard queue.current?.id == item.id else { return }
-        if let next = queue.peekNext(automatic: false), next.id != item.id {
-            queue.advance(automatic: false)
-            loadCurrent(at: 0)
-        } else {
-            phase = .failed(message)
-            isBuffering = false
-            wantsToPlay = false
-        }
+        phase = .failed(message)
+        isBuffering = false
+        wantsToPlay = false
+        avPlayer.pause()
+        updateNowPlaying()
     }
 
     /// Keep the next song loaded, matching what the queue says plays next: behind the current

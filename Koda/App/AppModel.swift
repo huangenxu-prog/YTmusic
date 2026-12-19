@@ -206,21 +206,6 @@ final class AppModel {
     /// Open a YouTube, YouTube Music or koda:// link: a song plays with its radio, anything else opens its page.
     @discardableResult
     func open(_ url: URL) -> Bool {
-        // One-time pairing from the owner's server. No credential is shipped in the IPA.
-        if url.scheme == "ytmusic", url.host == "resolver" {
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            if let token = items.first(where: { $0.name == "token" })?.value,
-               VPSResolverConfiguration.configure(token: token) { return true }
-            return false
-        }
-        if url.scheme == "ytmusic", url.host == "coda" {
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            if let endpoint = items.first(where: { $0.name == "url" })?.value,
-               let token = items.first(where: { $0.name == "token" })?.value {
-                return CodaResolverConfiguration.configure(endpoint: endpoint, token: token)
-            }
-            return false
-        }
         // The share extension hands a link over inside one of Koda's own.
         let url = YouTubeLink.unwrapped(url)
         guard let link = YouTubeLink(url) else { return false }
@@ -243,16 +228,9 @@ final class AppModel {
 
     /// A video id alone carries no title or artist; its radio starts with the song itself, which has both.
     private func playLinkedSong(_ videoId: String) async {
-        // The VPS experiment's open movie soundtrack is not necessarily
-        // indexed in Music radio. Open the exact sample, not a related song.
-        if videoId == "aqz-KE-bpKQ" {
-            player.play([Song(id: videoId, title: "Big Buck Bunny", artistLine: "Blender Foundation")])
-            isNowPlayingPresented = true
-            return
-        }
         do {
             let radio = try await music.radio(for: videoId)
-            guard let seed = radio.songs.first(where: { $0.id == videoId }) ?? radio.songs.first else {
+            guard let seed = radio.songs.first(where: { $0.id == videoId }) else {
                 linkError = "That song isn't available."
                 return
             }

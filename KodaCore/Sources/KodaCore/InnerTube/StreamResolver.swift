@@ -67,6 +67,51 @@ actor StreamResolver {
     private var failedSources: [String: (Set<StreamSource>, Date)] = [:]
     private var providerConfiguration: [String] = []
     private var configurationGeneration = 0
+    private var eligibility: [String: (Bool, Date)] = [:]
+    private var checking: [String: Task<Bool, Never>] = [:]
+
+    /// Positive evidence is a short-lived verdict, never a stored media URL.
+    func eligibleSongs(_ songs: [Song], limit: Int = 16) async -> [Song] {
+        var seen = Set<String>()
+        let candidates = Array(songs.filter { seen.insert($0.id).inserted }.prefix(limit))
+        let admitted = await withTaskGroup(of: (String, Bool).self) { group in
+            for song in candidates { group.addTask { (song.id, await self.isEligible(song)) } }
+            var ids = Set<String>()
+            for await (id, ok) in group { if ok { ids.insert(id) } }
+            return ids
+        }
+        return songs.filter { admitted.contains($0.id) }
+    }
+
+    private func cachedEligibility(_ id: String) -> Bool? {
+        guard let value = eligibility[id], value.1 > Date() else { return nil }
+        return value.0
+    }
+
+    private func isEligible(_ song: Song) async -> Bool {
+        while !Task.isCancelled {
+            if let cached = cachedEligibility(song.id) { return cached }
+            if let existing = checking[song.id] { return await existing.value }
+            if checking.count < 3 {
+                let task = Task { [self] in
+                    let ok: Bool
+                    ok = (try? await resolve(song.id, song: song, freshPlaybackAttempt: true)) != nil
+                    finishEligibility(song.id, ok: ok)
+                    return ok
+                }
+                checking[song.id] = task
+                return await task.value
+            }
+            if let first = checking.values.first { _ = await first.value }
+        }
+        return false
+    }
+
+    private func finishEligibility(_ id: String, ok: Bool) {
+        checking[id] = nil
+        eligibility[id] = (ok, Date().addingTimeInterval(ok ? 300 : 30))
+        if eligibility.count > 1000 { eligibility = eligibility.filter { $0.value.1 > Date() } }
+    }
 
     /// Pairing changes invalidate lower-tier results and speculative requests from the old configuration.
     /// Credentials are compared in memory only; never included in diagnostics.
@@ -82,14 +127,8 @@ actor StreamResolver {
         return true
     }
 
-    private func refreshProviderConfiguration() {
-        let coda = CodaResolverConfiguration.configuration
-        let vps = VPSResolverConfiguration.token
-        synchronizeProviderConfiguration([coda?.0.absoluteString ?? "", coda?.1 ?? "", vps ?? ""])
-    }
-
     static func orderedSources(hasSong: Bool, excluding: Set<StreamSource> = []) -> [StreamSource] {
-        let order: [StreamSource] = hasSong ? [.codaResolver, .studioResolver, .vpsResolver, .visionOS] : [.vpsResolver, .visionOS]
+        let order: [StreamSource] = hasSong ? [.studioResolver] : []
         return order.filter { !excluding.contains($0) }
     }
 
@@ -100,7 +139,6 @@ actor StreamResolver {
 
     func resolve(_ videoId: String, quality: StreamQuality = .high, song: Song? = nil, freshPlaybackAttempt: Bool = false) async throws -> ResolvedStream {
         guard song == nil || song?.id == videoId else { throw MusicError.unplayable("Mismatched song metadata") }
-        refreshProviderConfiguration()
         let configGeneration = configurationGeneration
         let key = song == nil ? videoId : videoId + "|playback"
         if freshPlaybackAttempt, song != nil { resetPlaybackAttempt(videoId) }
@@ -150,6 +188,7 @@ actor StreamResolver {
         }
         cache[videoId] = nil
         cache[videoId + "|playback"] = nil
+        eligibility[videoId] = (false, Date().addingTimeInterval(30))
     }
 
     /// Exclusions belong to an automatic retry chain, not a new user play request.
@@ -204,43 +243,9 @@ actor StreamResolver {
     }
 
     private func resolveSource(_ source: StreamSource, videoId: String, song: Song?) async throws -> Choices? {
-        switch source {
-        case .codaResolver:
-            if let song, let result = try await CodaPlaybackResolver.resolve(song, session: session) {
-                return Choices(best: result, light: result)
-            }
-        case .studioResolver:
-            if let song, let result = try await StudioPlaybackResolver.resolve(song, session: session) {
-                return Choices(best: result, light: result)
-            }
-        case .vpsResolver:
-            let token = VPSResolverConfiguration.token
-            guard VPSPlaybackExperiment.supports(videoId), token != nil || videoId == VPSPlaybackExperiment.testVideoID else {
-                ResolverDiagnostics.event("VPS result=not_configured_or_unsupported")
-                return nil
-            }
-            do {
-                return try await VPSPlaybackExperiment.resolve(videoId, token: token, session: session)
-            } catch is CancellationError {
-                try Task.checkCancellation()
-                ResolverDiagnostics.event("VPS result=request_cancelled")
-            } catch MusicError.unplayable(let reason) {
-                if reason != "No playable audio available" { throw MusicError.unplayable(reason) }
-                ResolverDiagnostics.event("VPS result=no_rendition")
-            } catch {
-                try Task.checkCancellation()
-                ResolverDiagnostics.event("VPS result=transport_or_invalid_response")
-            }
-        case .visionOS:
-            guard let token = await identity.current() else { throw MusicError.network }
-            switch try await attempt(videoId, token: token) {
-            case .stream(let choices): return choices
-            case .refused: throw MusicError.botCheck
-            case .unavailable(let error): throw error
-            }
-        default: break
-        }
-        return nil
+        guard source == .studioResolver, let song,
+              let result = try await StudioPlaybackResolver.resolve(song, session: session) else { return nil }
+        return Choices(best: result, light: result)
     }
 
     private enum Attempt {

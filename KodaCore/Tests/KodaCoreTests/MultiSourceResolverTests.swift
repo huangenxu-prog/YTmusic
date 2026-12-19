@@ -57,23 +57,29 @@ private actor ResolverAttemptRecorder {
         #expect(after.isEmpty)
     }
 
-    @Test func studioUsesPairedTLSOrigin() {
-        let endpoint = URL(string: "https://fixture.invalid/ytmusic-coda/resolve")!
-        #expect(StudioPlaybackResolver.studioOrigin(codaEndpoint: endpoint).absoluteString == "https://fixture.invalid")
-        #expect(StudioPlaybackResolver.studioOrigin(codaEndpoint: nil).host == "115.175.77.111")
+    @Test func studioUsesCurrentHTTPSOrigin() {
+        #expect(StudioPlaybackResolver.base.scheme == "https")
+        #expect(StudioPlaybackResolver.base.host == "115.175.77.111")
+    }
+
+    @Test func mediaProbeRejectsErrorDocuments() {
+        #expect(StudioPlaybackResolver.acceptsMediaPrefix([0x49, 0x44, 0x33, 0x04], mime: "application/octet-stream"))
+        #expect(!StudioPlaybackResolver.acceptsMediaPrefix(Array("<html>".utf8), mime: "audio/mpeg"))
+        #expect(!StudioPlaybackResolver.acceptsMediaPrefix(Array("{\"error\":1}".utf8), mime: "application/json"))
+        #expect(!StudioPlaybackResolver.acceptsMediaPrefix([0, 0, 0, 0], mime: "application/octet-stream"))
     }
 
     @Test func freshManualPlaybackResetsEarlierFailures() async {
         let session = URLSession(configuration: .ephemeral)
         let identity = VisitorIdentity(session: session, suite: UUID().uuidString)
         let resolver = StreamResolver(session: session, identity: identity)
-        await resolver.invalidate("sample-id", refusedIdentity: true, source: .vpsResolver)
+        await resolver.invalidate("sample-id", refusedIdentity: true, source: .studioResolver)
         let before = await resolver.activeFailures("sample-id")
-        #expect(StreamResolver.orderedSources(hasSong: true, excluding: before) == [.visionOS])
+        #expect(StreamResolver.orderedSources(hasSong: true, excluding: before).isEmpty)
         await resolver.resetPlaybackAttempt("sample-id")
         let after = await resolver.activeFailures("sample-id")
         #expect(after.isEmpty)
-        #expect(StreamResolver.orderedSources(hasSong: true, excluding: after) == [.codaResolver, .studioResolver, .vpsResolver, .visionOS])
+        #expect(StreamResolver.orderedSources(hasSong: true, excluding: after) == [.studioResolver])
     }
 
     @Test func chineseSampleMatchesSurviveMalformedStudioRows() throws {
@@ -89,42 +95,26 @@ private actor ResolverAttemptRecorder {
         }
     }
 
-    @Test func lianRenXinRecoversAfterCancelledProviderRequest() async throws {
-        // Simulated provider responses, not actual song audio or live network calls.
+    @Test func cancelledStudioDoesNotInvokeAnotherSource() async throws {
         let recorder = ResolverAttemptRecorder()
-        let order = StreamResolver.orderedSources(hasSong: true)
-        let start = ContinuousClock.now
-        let result = try await StreamResolver.runOrdered(order) { source in
+        let result = try await StreamResolver.runOrdered(StreamResolver.orderedSources(hasSong: true)) { source in
             await recorder.add(source)
-            if source == .codaResolver { throw CancellationError() }
-            if source == .studioResolver {
-                let stream = ResolvedStream(videoId: "fixture", url: URL(string: "https://fixture.invalid/audio")!,
-                    userAgent: "fixture", itag: 0, contentLength: nil, duration: nil,
-                    loudnessDb: nil, expiresAt: nil, source: .studioResolver)
-                return .init(best: stream, light: stream)
-            }
+            throw CancellationError()
+        }
+        let visited = await recorder.sources
+        #expect(visited == [.studioResolver])
+        #expect(result == nil)
+    }
+
+    @Test func studioNoMatchDoesNotInvokeAnotherSource() async throws {
+        let recorder = ResolverAttemptRecorder()
+        let result = try await StreamResolver.runOrdered(StreamResolver.orderedSources(hasSong: true)) { source in
+            await recorder.add(source)
             return nil
         }
         let visited = await recorder.sources
-        #expect(visited == [.codaResolver, .studioResolver])
-        #expect(result?.best.source == .studioResolver)
-        print("FIXTURE 恋人心 order=\(visited) elapsed=\(start.duration(to: .now))")
-    }
-
-    @Test func huangHunTestsAllTiersAndStopsOnNativeDenial() async {
-        let recorder = ResolverAttemptRecorder()
-        let order = StreamResolver.orderedSources(hasSong: true)
-        let start = ContinuousClock.now
-        await #expect(throws: MusicError.botCheck) {
-            try await StreamResolver.runOrdered(order) { source in
-                await recorder.add(source)
-                if source == .visionOS { throw MusicError.botCheck }
-                return nil
-            }
-        }
-        let visited = await recorder.sources
-        #expect(visited == [.codaResolver, .studioResolver, .vpsResolver, .visionOS])
-        print("FIXTURE 黄昏 order=\(visited) elapsed=\(start.duration(to: .now))")
+        #expect(visited == [.studioResolver])
+        #expect(result == nil)
     }
 
     @Test func explicitAuthorizationDenialStopsFallback() async {
@@ -138,7 +128,7 @@ private actor ResolverAttemptRecorder {
             }
         }
         let visited = await recorder.sources
-        #expect(visited == [.codaResolver, .studioResolver])
+        #expect(visited == [.studioResolver])
     }
 
     @Test func videoResolutionRemainsDisabled() async {
@@ -151,9 +141,9 @@ private actor ResolverAttemptRecorder {
     }
 
     @Test func orderedPlaybackSources() {
-        #expect(StreamResolver.orderedSources(hasSong: true) == [.codaResolver, .studioResolver, .vpsResolver, .visionOS])
-        #expect(StreamResolver.orderedSources(hasSong: true, excluding: [.codaResolver, .studioResolver]) == [.vpsResolver, .visionOS])
-        #expect(StreamResolver.orderedSources(hasSong: false) == [.vpsResolver, .visionOS])
+        #expect(StreamResolver.orderedSources(hasSong: true) == [.studioResolver])
+        #expect(StreamResolver.orderedSources(hasSong: true, excluding: [.studioResolver]).isEmpty)
+        #expect(StreamResolver.orderedSources(hasSong: false).isEmpty)
     }
 
     @Test func studioMatchingRequiresBothTitleAndArtist() throws {
