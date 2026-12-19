@@ -3,16 +3,29 @@ import Testing
 @testable import KodaCore
 
 @Suite struct MultiSourceResolverTests {
-    @Test func codaOnlyRejectsIdentifierOnlyAndVideoResolution() async {
+    @Test func videoResolutionRemainsDisabled() async {
         let session = URLSession(configuration: .ephemeral)
         let identity = VisitorIdentity(session: session, suite: UUID().uuidString)
         let resolver = StreamResolver(session: session, identity: identity)
         await #expect(throws: MusicError.self) {
-            try await resolver.resolve("sample-id")
-        }
-        await #expect(throws: MusicError.self) {
             try await resolver.resolveVideo("sample-id")
         }
+    }
+
+    @Test func orderedPlaybackSources() {
+        #expect(StreamResolver.orderedSources(hasSong: true) == [.codaResolver, .studioResolver, .vpsResolver, .visionOS])
+        #expect(StreamResolver.orderedSources(hasSong: true, excluding: [.codaResolver, .studioResolver]) == [.vpsResolver, .visionOS])
+        #expect(StreamResolver.orderedSources(hasSong: false) == [.vpsResolver, .visionOS])
+    }
+
+    @Test func studioMatchingRequiresBothTitleAndArtist() throws {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "source": "kw", "sourceID": "123", "title": "Original Song", "artist": "Artist A / Artist B"
+        ])
+        let track = try JSONDecoder().decode(StudioPlaybackResolver.Track.self, from: data)
+        #expect(StudioPlaybackResolver.matches(track, title: "original song", artist: "Artist B、Artist A"))
+        #expect(!StudioPlaybackResolver.matches(track, title: "Original Song", artist: "Artist C"))
+        #expect(!StudioPlaybackResolver.matches(track, title: "Original Song Live", artist: "Artist A / Artist B"))
     }
 
     @Test func clientsMapToRotationSources() {

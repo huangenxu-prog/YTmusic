@@ -691,7 +691,7 @@ public final class Player {
         let withMix = autoMix
         let withChannel = usesChannels
         Task {
-            guard let stream = try? await audio(for: wanted.song), stream.source != .codaResolver else { return }
+            guard let stream = try? await audio(for: wanted.song), !stream.source.isShortLived else { return }
             let item = makeItem(stream, song: wanted.song)
             // Checked again after the stream: the equalizer may have gone on while it loaded.
             if withChannel || usesChannels { _ = await TransitionDSP.attach(to: item, label: wanted.song.title) }
@@ -753,7 +753,7 @@ public final class Player {
         let stream = streamRewriter?(original) ?? original
         let asset: AVURLAsset
         // A Data Saver stream isn't kept: the song's file should be the best it can be.
-        if stream.source != .codaResolver, !stream.url.isFileURL, !stream.isMuxed, cachesWhileStreaming, !stream.isDataSaver,
+        if !stream.source.isShortLived, !stream.url.isFileURL, !stream.isMuxed, cachesWhileStreaming, !stream.isDataSaver,
            streamRewriter == nil, let audioStore,
            let loader = CachingLoader(stream: stream, song: song, store: audioStore) {
             asset = loader.makeAsset()
@@ -1467,8 +1467,8 @@ public final class Player {
         // Silence whatever AVQueuePlayer moved on to while this one reloads.
         avPlayer.pause()
         let external = currentStream?.videoId == current.song.id &&
-            (currentStream?.source == .vpsResolver || currentStream?.source == .codaResolver)
-        if external && externalRetries[id, default: 0] < 2 {
+            (currentStream?.source == .vpsResolver || currentStream?.source.isShortLived == true)
+        if external && externalRetries[id, default: 0] < 3 {
             externalRetries[id, default: 0] += 1
         } else if !retried.insert(id).inserted {
             skipBroken(current, message: "This song stopped loading")

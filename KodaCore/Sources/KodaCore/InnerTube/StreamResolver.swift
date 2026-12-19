@@ -1,7 +1,9 @@
 import Foundation
 
 public enum StreamSource: String, Sendable, Hashable {
-    case visionOS, independentExtractor, androidVR, iOS, vpsResolver, codaResolver
+    case visionOS, independentExtractor, androidVR, iOS, vpsResolver, codaResolver, studioResolver
+
+    var isShortLived: Bool { self == .codaResolver || self == .studioResolver }
 }
 
 public struct ResolvedStream: Sendable, Equatable {
@@ -25,7 +27,7 @@ public struct ResolvedStream: Sendable, Equatable {
 
     func isFresh(at now: Date = Date()) -> Bool {
         guard let expiresAt else { return true }
-        return expiresAt.timeIntervalSince(now) > (source == .codaResolver ? 4 : 10 * 60)
+        return expiresAt.timeIntervalSince(now) > (source.isShortLived ? 4 : 10 * 60)
     }
 }
 
@@ -34,7 +36,7 @@ public enum StreamQuality: String, CaseIterable, Sendable {
     case high, dataSaver
 }
 
-/// Resolves online audio exclusively through the configured Coda service.
+/// Resolves online audio in the configured provider order.
 actor StreamResolver {
     private let session: URLSession
     private let identity: VisitorIdentity
@@ -53,6 +55,12 @@ actor StreamResolver {
 
     private var cache: [String: Choices] = [:]
     private var inFlight: [String: Task<Choices, Error>] = [:]
+    private var failedSources: [String: (Set<StreamSource>, Date)] = [:]
+
+    static func orderedSources(hasSong: Bool, excluding: Set<StreamSource> = []) -> [StreamSource] {
+        let order: [StreamSource] = hasSong ? [.codaResolver, .studioResolver, .vpsResolver, .visionOS] : [.vpsResolver, .visionOS]
+        return order.filter { !excluding.contains($0) }
+    }
 
     init(session: URLSession, identity: VisitorIdentity) {
         self.session = session
@@ -60,10 +68,8 @@ actor StreamResolver {
     }
 
     func resolve(_ videoId: String, quality: StreamQuality = .high, song: Song? = nil) async throws -> ResolvedStream {
-        guard let song, song.id == videoId else {
-            throw MusicError.unplayable("Coda requires song metadata")
-        }
-        let key = videoId + "|playback"
+        guard song == nil || song?.id == videoId else { throw MusicError.unplayable("Mismatched song metadata") }
+        let key = song == nil ? videoId : videoId + "|playback"
         if let cached = cache[key] {
             if let stream = cached.freshPick(quality) {
                 trace("stream resolver: cache hit; expiry known=\(stream.expiresAt != nil)")
@@ -89,20 +95,73 @@ actor StreamResolver {
 
     // Coda provides audio only. Do not invoke the native player for video.
     func resolveVideo(_ videoId: String) async throws -> VideoStream {
-        throw MusicError.unplayable("Video playback is disabled in Coda-only mode")
+        throw MusicError.unplayable("Video playback is disabled in this audio-only build")
     }
 
     func invalidate(_ videoId: String, refusedIdentity: Bool) async {
+        if let source = cache[videoId + "|playback"]?.best.source ?? cache[videoId]?.best.source {
+            var excluded = activeFailures(videoId)
+            let order = Self.orderedSources(hasSong: cache[videoId + "|playback"] != nil)
+            if let index = order.firstIndex(of: source) {
+                excluded.formUnion(order[...index])
+            } else {
+                excluded.insert(source)
+            }
+            failedSources[videoId] = (excluded, Date())
+            trace("stream resolver: playback failed; advance past \(source.rawValue)")
+        }
         cache[videoId] = nil
         cache[videoId + "|playback"] = nil
     }
 
-    private func fetch(_ videoId: String, song: Song) async throws -> Choices {
-        guard let result = try await CodaPlaybackResolver.resolve(song, session: session) else {
-            throw MusicError.unplayable("Coda could not resolve this song")
+    private func activeFailures(_ videoId: String) -> Set<StreamSource> {
+        guard let (sources, date) = failedSources[videoId], Date().timeIntervalSince(date) < 600 else {
+            failedSources[videoId] = nil
+            return []
         }
-        trace("stream resolver: Coda-only playback")
-        return Choices(best: result, light: result)
+        return sources
+    }
+
+    private func fetch(_ videoId: String, song: Song?) async throws -> Choices {
+        let order = Self.orderedSources(hasSong: song != nil, excluding: activeFailures(videoId))
+        for source in order {
+            try Task.checkCancellation()
+            trace("stream resolver: trying \(source.rawValue)")
+            switch source {
+            case .codaResolver:
+                if let song, let result = try await CodaPlaybackResolver.resolve(song, session: session) {
+                    return Choices(best: result, light: result)
+                }
+            case .studioResolver:
+                if let song, let result = try await StudioPlaybackResolver.resolve(song, session: session) {
+                    return Choices(best: result, light: result)
+                }
+            case .vpsResolver:
+                let token = VPSResolverConfiguration.token
+                guard VPSPlaybackExperiment.supports(videoId), token != nil || videoId == VPSPlaybackExperiment.testVideoID else { continue }
+                do {
+                    return try await VPSPlaybackExperiment.resolve(videoId, token: token, session: session)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch MusicError.unplayable(let reason) {
+                    // Explicit access denials are terminal; a missing rendition is not.
+                    if reason != "No playable audio available" { throw MusicError.unplayable(reason) }
+                } catch {
+                    try Task.checkCancellation()
+                }
+            case .visionOS:
+                // Existing original-client path; do not switch identities or clients after refusal.
+                guard let token = await identity.current() else { throw MusicError.network }
+                switch try await attempt(videoId, token: token) {
+                case .stream(let choices): return choices
+                case .refused: throw MusicError.botCheck
+                case .unavailable(let error): throw error
+                }
+            default: continue
+            }
+        }
+        failedSources[videoId] = nil
+        throw MusicError.unplayable("No playable audio from available sources")
     }
 
     private enum Attempt {

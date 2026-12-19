@@ -1,0 +1,159 @@
+import Foundation
+
+/// Reuses MusicX-Studio's published metadata and authorized playback API.
+enum StudioPlaybackResolver {
+    static let platforms = ["kw", "kg", "wy", "tx"]
+    private static let base = URL(string: "https://8.153.96.190")!
+
+    struct Track: Decodable, Sendable {
+        let source: String
+        let sourceID: String
+        let title: String
+        let artist: String
+        let album: String?
+        let albumID: String?
+        let duration: Double?
+        let songId: String?
+        let strMediaMid: String?
+        let albumMid: String?
+        let hash: String?
+
+        enum CodingKeys: String, CodingKey {
+            case source, sourceID, title, artist, album, albumID, duration, songId, strMediaMid, albumMid, hash
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            func string(_ key: CodingKeys) -> String? {
+                if let s = try? c.decode(String.self, forKey: key) { return s }
+                if let n = try? c.decode(Int64.self, forKey: key) { return String(n) }
+                return nil
+            }
+            source = try c.decode(String.self, forKey: .source)
+            sourceID = try c.decode(String.self, forKey: .sourceID)
+            title = try c.decode(String.self, forKey: .title)
+            artist = try c.decode(String.self, forKey: .artist)
+            album = string(.album)
+            albumID = string(.albumID)
+            duration = (try? c.decode(Double.self, forKey: .duration)) ?? string(.duration).flatMap(Double.init)
+            songId = string(.songId)
+            strMediaMid = string(.strMediaMid)
+            albumMid = string(.albumMid)
+            hash = string(.hash)
+        }
+    }
+
+    private struct Reply: Decodable {
+        let url: URL
+        let track_id: String
+        let resolved_source: String
+        let quality: String
+        let expires_in: Int
+    }
+
+    private static func normalized(_ text: String) -> String {
+        let value = text.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        return String(String.UnicodeScalarView(value.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
+    }
+
+    private static func artistKeys(_ text: String) -> [String] {
+        text.replacingOccurrences(of: " feat. ", with: "/", options: .caseInsensitive)
+            .replacingOccurrences(of: " & ", with: "/")
+            .components(separatedBy: CharacterSet(charactersIn: "/,、，"))
+            .map(normalized).filter { !$0.isEmpty }.sorted()
+    }
+
+    static func matches(_ track: Track, title: String, artist: String) -> Bool {
+        let wantedTitle = normalized(title)
+        let wantedArtists = artistKeys(artist)
+        return !wantedTitle.isEmpty && !wantedArtists.isEmpty &&
+            normalized(track.title) == wantedTitle && artistKeys(track.artist) == wantedArtists
+    }
+
+    private static func request(_ path: [String], query: [URLQueryItem], session: URLSession, timeout: TimeInterval) async throws -> Data? {
+        let endpoint = path.reduce(base) { $0.appendingPathComponent($1) }
+        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else { return nil }
+        components.queryItems = query
+        guard let url = components.url else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpShouldHandleCookies = false
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await session.data(for: request)
+            try Task.checkCancellation()
+            guard let http = response as? HTTPURLResponse, http.url == url else { return nil }
+            if http.statusCode == 401 || http.statusCode == 403 {
+                throw MusicError.unplayable("Studio authorization denied")
+            }
+            guard http.statusCode == 200, data.count <= 2_000_000 else { return nil }
+            return data
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as MusicError {
+            throw error
+        } catch {
+            try Task.checkCancellation()
+            if (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            return nil
+        }
+    }
+
+    private static func tracks(platform: String, title: String, artist: String, session: URLSession) async throws -> [Track] {
+        let keyword = String((title + " " + artist).prefix(128))
+        let query = [URLQueryItem(name: "operation", value: "search"),
+                     URLQueryItem(name: "platform", value: platform),
+                     URLQueryItem(name: "keyword", value: keyword),
+                     URLQueryItem(name: "page", value: "1"),
+                     URLQueryItem(name: "limit", value: "20")]
+        guard let data = try await request(["api","v1","content"], query: query, session: session, timeout: 8),
+              let rows = try? JSONDecoder().decode([Track].self, from: data) else { return [] }
+        return rows.filter {
+            $0.source == platform && $0.sourceID.range(of: platform == "wy" ? "^[1-9][0-9]{0,18}$" : "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil &&
+            matches($0, title: title, artist: artist)
+        }
+    }
+
+    private static func resolveTrack(_ track: Track, videoId: String, session: URLSession) async throws -> ResolvedStream? {
+        var query = [URLQueryItem(name: "quality", value: "128k"),
+                     URLQueryItem(name: "title", value: track.title),
+                     URLQueryItem(name: "artist", value: track.artist)]
+        for (key, value) in [("album", track.album), ("album_id", track.albumID), ("duration", track.duration.map { String($0) }),
+                             ("song_number", track.songId), ("media_mid", track.strMediaMid), ("album_mid", track.albumMid), ("track_hash", track.hash)] {
+            if let value, !value.isEmpty { query.append(URLQueryItem(name: key, value: value)) }
+        }
+        guard let data = try await request(["api","v1","playback",track.source,track.sourceID], query: query, session: session, timeout: 12),
+              let reply = try? JSONDecoder().decode(Reply.self, from: data),
+              reply.track_id == track.sourceID, reply.resolved_source == track.source, reply.quality == "128k",
+              (7...300).contains(reply.expires_in), let host = reply.url.host?.lowercased(),
+              reply.url.scheme == "https", reply.url.user == nil, reply.url.password == nil,
+              reply.url.port == nil || reply.url.port == 443, reply.url.fragment == nil,
+              host != base.host, host.contains("."), host.range(of: "^[0-9.]+$", options: .regularExpression) == nil,
+              !host.hasSuffix(".local"), !host.hasSuffix(".internal"), !host.hasSuffix(".localhost"), !host.hasSuffix(".test")
+        else { return nil }
+        let duration = track.duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        return ResolvedStream(videoId: videoId, url: reply.url, userAgent: "MusicXStudio-YTmusic/1.0",
+                              itag: 0, contentLength: nil, duration: duration, loudnessDb: nil,
+                              expiresAt: Date().addingTimeInterval(Double(reply.expires_in) - 2), source: .studioResolver)
+    }
+
+    static func resolve(_ song: Song, session: URLSession) async throws -> ResolvedStream? {
+        guard !song.title.isEmpty, !song.artistLine.isEmpty else { return nil }
+        let title = song.title, artist = song.artistLine
+        let candidates = try await withThrowingTaskGroup(of: [Track].self) { group in
+            for platform in platforms {
+                group.addTask { try await tracks(platform: platform, title: title, artist: artist, session: session) }
+            }
+            var result: [Track] = []
+            for try await rows in group { result.append(contentsOf: rows) }
+            return result
+        }
+        // Prefer the two Studio platforms not supplied by Coda. At most one
+        // exact metadata match per platform is tried, and playback is sequential.
+        let selected = platforms.compactMap { platform in candidates.first(where: { $0.source == platform }) }
+        for track in selected.prefix(2) {
+            try Task.checkCancellation()
+            if let stream = try await resolveTrack(track, videoId: song.id, session: session) { return stream }
+        }
+        return nil
+    }
+}
