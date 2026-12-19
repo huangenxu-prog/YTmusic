@@ -2,7 +2,90 @@ import Foundation
 import Testing
 @testable import KodaCore
 
+private actor ResolverAttemptRecorder {
+    private(set) var sources: [StreamSource] = []
+    func add(_ source: StreamSource) { sources.append(source) }
+}
+
 @Suite struct MultiSourceResolverTests {
+    @Test func freshManualPlaybackResetsEarlierFailures() async {
+        let session = URLSession(configuration: .ephemeral)
+        let identity = VisitorIdentity(session: session, suite: UUID().uuidString)
+        let resolver = StreamResolver(session: session, identity: identity)
+        await resolver.invalidate("sample-id", refusedIdentity: true, source: .vpsResolver)
+        let before = await resolver.activeFailures("sample-id")
+        #expect(StreamResolver.orderedSources(hasSong: true, excluding: before) == [.visionOS])
+        await resolver.resetPlaybackAttempt("sample-id")
+        let after = await resolver.activeFailures("sample-id")
+        #expect(after.isEmpty)
+        #expect(StreamResolver.orderedSources(hasSong: true, excluding: after) == [.codaResolver, .studioResolver, .vpsResolver, .visionOS])
+    }
+
+    @Test func chineseSampleMatchesSurviveMalformedStudioRows() throws {
+        for (title, artist) in [("恋人心", "魏新雨"), ("黄昏", "烟嗓船长")] {
+            let data = try JSONSerialization.data(withJSONObject: [
+                ["source": "kw", "sourceID": "broken"],
+                ["source": "kw", "sourceID": "123", "title": title, "artist": artist],
+                ["source": "kw", "sourceID": "124", "title": title, "artist": "其他歌手"]
+            ])
+            let rows = StudioPlaybackResolver.decodeTracks(data)
+            #expect(rows.count == 2)
+            #expect(rows.filter { StudioPlaybackResolver.matches($0, title: title, artist: artist) }.map(\.sourceID) == ["123"])
+        }
+    }
+
+    @Test func lianRenXinRecoversAfterCancelledProviderRequest() async throws {
+        // Simulated provider responses, not actual song audio or live network calls.
+        let recorder = ResolverAttemptRecorder()
+        let order = StreamResolver.orderedSources(hasSong: true)
+        let start = ContinuousClock.now
+        let result = try await StreamResolver.runOrdered(order) { source in
+            await recorder.add(source)
+            if source == .codaResolver { throw CancellationError() }
+            if source == .studioResolver {
+                let stream = ResolvedStream(videoId: "fixture", url: URL(string: "https://fixture.invalid/audio")!,
+                    userAgent: "fixture", itag: 0, contentLength: nil, duration: nil,
+                    loudnessDb: nil, expiresAt: nil, source: .studioResolver)
+                return .init(best: stream, light: stream)
+            }
+            return nil
+        }
+        let visited = await recorder.sources
+        #expect(visited == [.codaResolver, .studioResolver])
+        #expect(result?.best.source == .studioResolver)
+        print("FIXTURE 恋人心 order=\(visited) elapsed=\(start.duration(to: .now))")
+    }
+
+    @Test func huangHunTestsAllTiersAndStopsOnNativeDenial() async {
+        let recorder = ResolverAttemptRecorder()
+        let order = StreamResolver.orderedSources(hasSong: true)
+        let start = ContinuousClock.now
+        await #expect(throws: MusicError.botCheck) {
+            try await StreamResolver.runOrdered(order) { source in
+                await recorder.add(source)
+                if source == .visionOS { throw MusicError.botCheck }
+                return nil
+            }
+        }
+        let visited = await recorder.sources
+        #expect(visited == [.codaResolver, .studioResolver, .vpsResolver, .visionOS])
+        print("FIXTURE 黄昏 order=\(visited) elapsed=\(start.duration(to: .now))")
+    }
+
+    @Test func explicitAuthorizationDenialStopsFallback() async {
+        let recorder = ResolverAttemptRecorder()
+        let order = StreamResolver.orderedSources(hasSong: true)
+        await #expect(throws: MusicError.unplayable("Studio authorization denied")) {
+            try await StreamResolver.runOrdered(order) { source in
+                await recorder.add(source)
+                if source == .studioResolver { throw MusicError.unplayable("Studio authorization denied") }
+                return nil
+            }
+        }
+        let visited = await recorder.sources
+        #expect(visited == [.codaResolver, .studioResolver])
+    }
+
     @Test func videoResolutionRemainsDisabled() async {
         let session = URLSession(configuration: .ephemeral)
         let identity = VisitorIdentity(session: session, suite: UUID().uuidString)

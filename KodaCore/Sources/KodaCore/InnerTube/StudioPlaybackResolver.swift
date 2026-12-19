@@ -43,6 +43,15 @@ enum StudioPlaybackResolver {
         }
     }
 
+    private struct OptionalTrack: Decodable {
+        let value: Track?
+        init(from decoder: Decoder) { value = try? Track(from: decoder) }
+    }
+
+    static func decodeTracks(_ data: Data) -> [Track] {
+        (try? JSONDecoder().decode([OptionalTrack].self, from: data))?.compactMap(\.value) ?? []
+    }
+
     private struct Reply: Decodable {
         let url: URL
         let track_id: String
@@ -81,19 +90,25 @@ enum StudioPlaybackResolver {
         do {
             let (data, response) = try await session.data(for: request)
             try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse, http.url == url else { return nil }
+            guard let http = response as? HTTPURLResponse, http.url == url else {
+                ResolverDiagnostics.event("Studio result=invalid_response_origin")
+                return nil
+            }
+            ResolverDiagnostics.event("Studio operation=\(path.contains("content") ? "search" : "playback") http=\(http.statusCode)")
             if http.statusCode == 401 || http.statusCode == 403 {
                 throw MusicError.unplayable("Studio authorization denied")
             }
             guard http.statusCode == 200, data.count <= 2_000_000 else { return nil }
             return data
         } catch is CancellationError {
-            throw CancellationError()
+            try Task.checkCancellation()
+            ResolverDiagnostics.event("Studio result=request_cancelled")
+            return nil
         } catch let error as MusicError {
             throw error
         } catch {
             try Task.checkCancellation()
-            if (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            ResolverDiagnostics.event("Studio result=transport_error code=\((error as? URLError)?.code.rawValue ?? -1)")
             return nil
         }
     }
@@ -105,12 +120,18 @@ enum StudioPlaybackResolver {
                      URLQueryItem(name: "keyword", value: keyword),
                      URLQueryItem(name: "page", value: "1"),
                      URLQueryItem(name: "limit", value: "20")]
-        guard let data = try await request(["api","v1","content"], query: query, session: session, timeout: 8),
-              let rows = try? JSONDecoder().decode([Track].self, from: data) else { return [] }
-        return rows.filter {
+        let start = ContinuousClock.now
+        guard let data = try await request(["api","v1","content"], query: query, session: session, timeout: 8) else {
+            ResolverDiagnostics.event("Studio search platform=\(platform) result=unavailable elapsed=\(start.duration(to: .now))")
+            return []
+        }
+        let rows = decodeTracks(data)
+        let matched = rows.filter {
             $0.source == platform && $0.sourceID.range(of: platform == "wy" ? "^[1-9][0-9]{0,18}$" : "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil &&
             matches($0, title: title, artist: artist)
         }
+        ResolverDiagnostics.event("Studio search platform=\(platform) rows=\(rows.count) matches=\(matched.count) elapsed=\(start.duration(to: .now))")
+        return matched
     }
 
     private static func resolveTrack(_ track: Track, videoId: String, session: URLSession) async throws -> ResolvedStream? {
@@ -152,7 +173,12 @@ enum StudioPlaybackResolver {
         let selected = platforms.compactMap { platform in candidates.first(where: { $0.source == platform }) }
         for track in selected.prefix(2) {
             try Task.checkCancellation()
-            if let stream = try await resolveTrack(track, videoId: song.id, session: session) { return stream }
+            let start = ContinuousClock.now
+            if let stream = try await resolveTrack(track, videoId: song.id, session: session) {
+                ResolverDiagnostics.event("Studio playback platform=\(track.source) result=resolved elapsed=\(start.duration(to: .now))")
+                return stream
+            }
+            ResolverDiagnostics.event("Studio playback platform=\(track.source) result=unavailable elapsed=\(start.duration(to: .now))")
         }
         return nil
     }

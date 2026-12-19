@@ -1,4 +1,13 @@
 import Foundation
+import OSLog
+
+enum ResolverDiagnostics {
+    private static let logger = Logger(subsystem: "com.huangenxu.ytmusic", category: "PlaybackResolver")
+    static func event(_ message: String) {
+        logger.notice("\(message, privacy: .public)")
+        trace(message)
+    }
+}
 
 public enum StreamSource: String, Sendable, Hashable {
     case visionOS, independentExtractor, androidVR, iOS, vpsResolver, codaResolver, studioResolver
@@ -54,7 +63,7 @@ actor StreamResolver {
     }
 
     private var cache: [String: Choices] = [:]
-    private var inFlight: [String: Task<Choices, Error>] = [:]
+    private var inFlight: [String: (id: UUID, task: Task<Choices, Error>)] = [:]
     private var failedSources: [String: (Set<StreamSource>, Date)] = [:]
 
     static func orderedSources(hasSong: Bool, excluding: Set<StreamSource> = []) -> [StreamSource] {
@@ -67,12 +76,13 @@ actor StreamResolver {
         self.identity = identity
     }
 
-    func resolve(_ videoId: String, quality: StreamQuality = .high, song: Song? = nil) async throws -> ResolvedStream {
+    func resolve(_ videoId: String, quality: StreamQuality = .high, song: Song? = nil, freshPlaybackAttempt: Bool = false) async throws -> ResolvedStream {
         guard song == nil || song?.id == videoId else { throw MusicError.unplayable("Mismatched song metadata") }
         let key = song == nil ? videoId : videoId + "|playback"
+        if freshPlaybackAttempt, song != nil { resetPlaybackAttempt(videoId) }
         if let cached = cache[key] {
             if let stream = cached.freshPick(quality) {
-                trace("stream resolver: cache hit; expiry known=\(stream.expiresAt != nil)")
+                ResolverDiagnostics.event("stream resolver: cache hit source=\(stream.source.rawValue); expiry known=\(stream.expiresAt != nil)")
                 return stream
             }
             trace("stream resolver: cached requested rendition expired or near expiry")
@@ -81,13 +91,15 @@ actor StreamResolver {
         }
         if let running = inFlight[key] {
             trace("stream resolver: joining existing request")
-            return try await running.value.pick(quality)
+            return try await running.task.value.pick(quality)
         }
         trace("stream resolver: requesting a new playback response")
+        let requestID = UUID()
         let task = Task { try await self.fetch(videoId, song: song) }
-        inFlight[key] = task
-        defer { inFlight[key] = nil }
+        inFlight[key] = (requestID, task)
+        defer { if inFlight[key]?.id == requestID { inFlight[key] = nil } }
         let choices = try await task.value
+        guard inFlight[key]?.id == requestID else { throw CancellationError() }
         cache[key] = choices
         if cache.count > 200 { cache = cache.filter { $0.value.best.isFresh() } }
         return choices.pick(quality)
@@ -98,10 +110,10 @@ actor StreamResolver {
         throw MusicError.unplayable("Video playback is disabled in this audio-only build")
     }
 
-    func invalidate(_ videoId: String, refusedIdentity: Bool) async {
-        if let source = cache[videoId + "|playback"]?.best.source ?? cache[videoId]?.best.source {
+    func invalidate(_ videoId: String, refusedIdentity: Bool, source actualSource: StreamSource? = nil) async {
+        if let source = actualSource ?? cache[videoId + "|playback"]?.best.source ?? cache[videoId]?.best.source {
             var excluded = activeFailures(videoId)
-            let order = Self.orderedSources(hasSong: cache[videoId + "|playback"] != nil)
+            let order = Self.orderedSources(hasSong: actualSource != nil || cache[videoId + "|playback"] != nil)
             if let index = order.firstIndex(of: source) {
                 excluded.formUnion(order[...index])
             } else {
@@ -114,7 +126,16 @@ actor StreamResolver {
         cache[videoId + "|playback"] = nil
     }
 
-    private func activeFailures(_ videoId: String) -> Set<StreamSource> {
+    /// Exclusions belong to an automatic retry chain, not a new user play request.
+    func resetPlaybackAttempt(_ videoId: String) {
+        guard failedSources.removeValue(forKey: videoId) != nil else { return }
+        let key = videoId + "|playback"
+        cache[key] = nil
+        inFlight.removeValue(forKey: key)?.task.cancel()
+        ResolverDiagnostics.event("stream resolver: new playback cleared previous source failures")
+    }
+
+    func activeFailures(_ videoId: String) -> Set<StreamSource> {
         guard let (sources, date) = failedSources[videoId], Date().timeIntervalSince(date) < 600 else {
             failedSources[videoId] = nil
             return []
@@ -122,46 +143,78 @@ actor StreamResolver {
         return sources
     }
 
-    private func fetch(_ videoId: String, song: Song?) async throws -> Choices {
-        let order = Self.orderedSources(hasSong: song != nil, excluding: activeFailures(videoId))
+    static func runOrdered(_ order: [StreamSource], attempt: @Sendable (StreamSource) async throws -> Choices?) async throws -> Choices? {
+        ResolverDiagnostics.event("stream resolver: plan=" + order.map(\.rawValue).joined(separator: ","))
         for source in order {
             try Task.checkCancellation()
-            trace("stream resolver: trying \(source.rawValue)")
-            switch source {
-            case .codaResolver:
-                if let song, let result = try await CodaPlaybackResolver.resolve(song, session: session) {
-                    return Choices(best: result, light: result)
-                }
-            case .studioResolver:
-                if let song, let result = try await StudioPlaybackResolver.resolve(song, session: session) {
-                    return Choices(best: result, light: result)
-                }
-            case .vpsResolver:
-                let token = VPSResolverConfiguration.token
-                guard VPSPlaybackExperiment.supports(videoId), token != nil || videoId == VPSPlaybackExperiment.testVideoID else { continue }
-                do {
-                    return try await VPSPlaybackExperiment.resolve(videoId, token: token, session: session)
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch MusicError.unplayable(let reason) {
-                    // Explicit access denials are terminal; a missing rendition is not.
-                    if reason != "No playable audio available" { throw MusicError.unplayable(reason) }
-                } catch {
+            let start = ContinuousClock.now
+            ResolverDiagnostics.event("stream resolver: begin source=\(source.rawValue)")
+            do {
+                if let choices = try await attempt(source) {
                     try Task.checkCancellation()
+                    ResolverDiagnostics.event("stream resolver: source=\(source.rawValue) result=resolved elapsed=\(start.duration(to: .now))")
+                    return choices
                 }
-            case .visionOS:
-                // Existing original-client path; do not switch identities or clients after refusal.
-                guard let token = await identity.current() else { throw MusicError.network }
-                switch try await attempt(videoId, token: token) {
-                case .stream(let choices): return choices
-                case .refused: throw MusicError.botCheck
-                case .unavailable(let error): throw error
-                }
-            default: continue
+                ResolverDiagnostics.event("stream resolver: source=\(source.rawValue) result=unavailable elapsed=\(start.duration(to: .now))")
+            } catch is CancellationError {
+                try Task.checkCancellation()
+                ResolverDiagnostics.event("stream resolver: source=\(source.rawValue) result=request_cancelled elapsed=\(start.duration(to: .now))")
+            } catch {
+                ResolverDiagnostics.event("stream resolver: source=\(source.rawValue) result=terminal elapsed=\(start.duration(to: .now))")
+                throw error
             }
         }
+        return nil
+    }
+
+    private func fetch(_ videoId: String, song: Song?) async throws -> Choices {
+        let order = Self.orderedSources(hasSong: song != nil, excluding: activeFailures(videoId))
+        if let choices = try await Self.runOrdered(order, attempt: { [self] source in
+            try await self.resolveSource(source, videoId: videoId, song: song)
+        }) { return choices }
+        try Task.checkCancellation()
         failedSources[videoId] = nil
         throw MusicError.unplayable("No playable audio from available sources")
+    }
+
+    private func resolveSource(_ source: StreamSource, videoId: String, song: Song?) async throws -> Choices? {
+        switch source {
+        case .codaResolver:
+            if let song, let result = try await CodaPlaybackResolver.resolve(song, session: session) {
+                return Choices(best: result, light: result)
+            }
+        case .studioResolver:
+            if let song, let result = try await StudioPlaybackResolver.resolve(song, session: session) {
+                return Choices(best: result, light: result)
+            }
+        case .vpsResolver:
+            let token = VPSResolverConfiguration.token
+            guard VPSPlaybackExperiment.supports(videoId), token != nil || videoId == VPSPlaybackExperiment.testVideoID else {
+                ResolverDiagnostics.event("VPS result=not_configured_or_unsupported")
+                return nil
+            }
+            do {
+                return try await VPSPlaybackExperiment.resolve(videoId, token: token, session: session)
+            } catch is CancellationError {
+                try Task.checkCancellation()
+                ResolverDiagnostics.event("VPS result=request_cancelled")
+            } catch MusicError.unplayable(let reason) {
+                if reason != "No playable audio available" { throw MusicError.unplayable(reason) }
+                ResolverDiagnostics.event("VPS result=no_rendition")
+            } catch {
+                try Task.checkCancellation()
+                ResolverDiagnostics.event("VPS result=transport_or_invalid_response")
+            }
+        case .visionOS:
+            guard let token = await identity.current() else { throw MusicError.network }
+            switch try await attempt(videoId, token: token) {
+            case .stream(let choices): return choices
+            case .refused: throw MusicError.botCheck
+            case .unavailable(let error): throw error
+            }
+        default: break
+        }
+        return nil
     }
 
     private enum Attempt {

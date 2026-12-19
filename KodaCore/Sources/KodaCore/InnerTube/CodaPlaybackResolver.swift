@@ -32,9 +32,14 @@ enum CodaPlaybackResolver {
     }
 
     static func resolve(_ song: Song, session: URLSession) async throws -> ResolvedStream? {
-        guard let (endpoint, token) = CodaResolverConfiguration.configuration,
-              !song.title.isEmpty, !song.artistLine.isEmpty
-        else { return nil }
+        guard let (endpoint, token) = CodaResolverConfiguration.configuration else {
+            ResolverDiagnostics.event("Coda result=not_configured")
+            return nil
+        }
+        guard !song.title.isEmpty, !song.artistLine.isEmpty else {
+            ResolverDiagnostics.event("Coda result=missing_metadata")
+            return nil
+        }
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 7)
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
@@ -46,16 +51,29 @@ enum CodaPlaybackResolver {
         do {
             let (data, response) = try await session.data(for: request)
             try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  http.url == endpoint, data.count <= 16384,
-                  let reply = try? JSONDecoder().decode(Reply.self, from: data),
-                  reply.status == "ok", reply.videoId == song.id,
+            guard let http = response as? HTTPURLResponse, http.url == endpoint else {
+                ResolverDiagnostics.event("Coda result=invalid_response_origin")
+                return nil
+            }
+            ResolverDiagnostics.event("Coda http=\(http.statusCode)")
+            guard http.statusCode == 200, data.count <= 16384,
+                  let reply = try? JSONDecoder().decode(Reply.self, from: data) else {
+                return nil
+            }
+            guard reply.status == "ok" else {
+                ResolverDiagnostics.event("Coda result=not_available")
+                return nil
+            }
+            guard reply.videoId == song.id,
                   reply.publicFullTrackVerified == true,
                   let url = reply.url, let host = url.host?.lowercased(),
                   url.scheme == "https", url.user == nil, url.password == nil,
                   url.port == nil || url.port == 443,
                   let ttl = reply.expiresIn, (6...30).contains(ttl)
-            else { return nil }
+            else {
+                ResolverDiagnostics.event("Coda result=invalid_or_unverified_rendition")
+                return nil
+            }
             let qqHosts = ["isure.stream.qqmusic.qq.com", "dl.stream.qqmusic.qq.com",
                            "ws.stream.qqmusic.qq.com", "streamoc.music.tc.qq.com",
                            "aqqmusic.tc.qq.com", "sjy6.stream.qqmusic.qq.com"]
@@ -69,7 +87,8 @@ enum CodaPlaybackResolver {
                                   itag: 0, contentLength: nil, duration: seconds,
                                   loudnessDb: nil, expiresAt: expires, source: .codaResolver)
         } catch {
-            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            try Task.checkCancellation()
+            ResolverDiagnostics.event("Coda result=transport_error code=\((error as? URLError)?.code.rawValue ?? -1)")
             return nil
         }
     }

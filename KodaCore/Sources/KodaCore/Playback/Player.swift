@@ -566,7 +566,7 @@ public final class Player {
 
     /// Make the queue's current song the one AVFoundation plays, from `position`, fading it
     /// in over `fadeIn` seconds when a skip faded the last one out.
-    private func loadCurrent(at position: TimeInterval, fadeIn: TimeInterval = 0) {
+    private func loadCurrent(at position: TimeInterval, fadeIn: TimeInterval = 0, retryingSource: Bool = false) {
         generation += 1
         let token = generation
         let loadStarted = ContinuousClock.now
@@ -584,6 +584,10 @@ public final class Player {
             phase = .idle
             return
         }
+        if !retryingSource {
+            externalRetries[item.id] = nil
+            retried.remove(item.id)
+        }
         // A song shown as playing from the old position would jump; show the new one at once.
         phase = .loading
         isBuffering = wantsToPlay
@@ -595,7 +599,7 @@ public final class Player {
 
         Task {
             do {
-                let stream = try await audio(for: item.song)
+                let stream = try await audio(for: item.song, freshPlaybackAttempt: !retryingSource)
                 guard token == generation, queue.current?.id == item.id else { return }
                 trace("startup source=\(stream.url.isFileURL ? "local" : "remote") resolveElapsed=\(loadStarted.duration(to: .now))")
                 let itemStarted = ContinuousClock.now
@@ -744,9 +748,9 @@ public final class Player {
     }
 
     /// The song's audio: its file when the phone holds all of it, else a stream from YouTube.
-    private func audio(for song: Song) async throws -> ResolvedStream {
+    private func audio(for song: Song, freshPlaybackAttempt: Bool = false) async throws -> ResolvedStream {
         if let file = audioStore?.completeStream(song.id) { return file }
-        return try await music.stream(for: song, quality: streamQuality)
+        return try await music.stream(for: song, quality: streamQuality, freshPlaybackAttempt: freshPlaybackAttempt)
     }
 
     private func makeItem(_ original: ResolvedStream, song: Song) -> AVPlayerItem {
@@ -1478,10 +1482,11 @@ public final class Player {
         let token = generation
         // A whole file that fails to play is damaged; it is fetched again rather than retried.
         if audioStore?.entry(current.song.id)?.isComplete == true { audioStore?.discard(current.song.id) }
+        let failedSource = currentStream?.videoId == current.song.id && currentStream?.url.isFileURL == false ? currentStream?.source : nil
         Task {
-            await music.streamFailed(current.song.id)
+            await music.streamFailed(current.song.id, source: failedSource)
             guard token == generation, queue.current?.id == id else { return }
-            loadCurrent(at: seconds)
+            loadCurrent(at: seconds, retryingSource: true)
         }
     }
 
