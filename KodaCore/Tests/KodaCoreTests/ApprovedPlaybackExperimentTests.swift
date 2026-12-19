@@ -77,22 +77,48 @@ import Testing
 
 @Suite struct IndependentAudioFallbackBudgetTests {
     @Test func successfulValueReturnsImmediately() async throws {
-        let value: Int? = try await IndependentAudioFallback.withinBudget(.seconds(2)) { 42 }
+        let value: Int? = try await IndependentAudioFallback.withinBudget(.seconds(60)) { 42 }
         #expect(value == 42)
     }
 
-    @Test func timeoutDoesNotJoinUncooperativeExtractor() async throws {
-        let clock = ContinuousClock()
-        let start = clock.now
-        let value: Int? = try await IndependentAudioFallback.withinBudget(.milliseconds(80)) {
-            // Deliberately ignore cancellation, like a blocking extractor.
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                DispatchQueue.global().asyncAfter(deadline: .now() + 2) { continuation.resume() }
+    actor BlockingExtractor {
+        private var pending: CheckedContinuation<Void, Never>?
+        func block(_ entered: AsyncStream<Void>.Continuation) async {
+            await withCheckedContinuation { continuation in
+                pending = continuation
+                entered.yield(())
+                entered.finish()
             }
+        }
+        func isBlocked() -> Bool { pending != nil }
+        func release() {
+            pending?.resume()
+            pending = nil
+        }
+    }
+
+    @Test func timeoutDoesNotJoinUncooperativeExtractor() async throws {
+        let gate = BlockingExtractor()
+        let (entered, signal) = AsyncStream<Void>.makeStream()
+        // A watchdog only prevents a regression from hanging CI indefinitely.
+        let watchdog = Task.detached {
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            await gate.release()
+        }
+        defer { watchdog.cancel() }
+        let value: Int? = try await IndependentAudioFallback.withinBudget(.milliseconds(80), waitForTimeout: { _ in
+            // Trigger the deadline only after work has entered the blocking
+            // section. No comparison against a loaded CI runner's wall clock.
+            var iterator = entered.makeAsyncIterator()
+            _ = await iterator.next()
+        }) {
+            await gate.block(signal)
             return 7
         }
+        let blocked = await gate.isBlocked()
+        await gate.release()
         #expect(value == nil)
-        #expect(start.duration(to: clock.now) < .seconds(1))
+        #expect(blocked)
     }
 
     @Test func URLMetadataAndMuxedPlayback() throws {

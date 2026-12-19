@@ -85,7 +85,9 @@ enum IndependentAudioFallback {
     /// A structured task group must join its children at exit, even after
     /// cancelAll. Race the returned value instead, not the lifetime of work.
     static func withinBudget<Value: Sendable>(
-        _ timeout: Duration, operation: @escaping @Sendable () async throws -> Value?
+        _ timeout: Duration,
+        waitForTimeout: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        operation: @escaping @Sendable () async throws -> Value?
     ) async throws -> Value? {
         try Task.checkCancellation()
         let (results, continuation) = AsyncStream<Value>.makeStream(bufferingPolicy: .bufferingOldest(1))
@@ -100,7 +102,7 @@ enum IndependentAudioFallback {
             continuation.finish()
         }
         let timer = Task.detached {
-            do { try await Task.sleep(for: timeout) } catch { return }
+            do { try await waitForTimeout(timeout) } catch { return }
             continuation.finish()
         }
         defer {
