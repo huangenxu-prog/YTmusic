@@ -213,6 +213,14 @@ final class AppModel {
                VPSResolverConfiguration.configure(token: token) { return true }
             return false
         }
+        if url.scheme == "ytmusic", url.host == "coda" {
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if let endpoint = items.first(where: { $0.name == "url" })?.value,
+               let token = items.first(where: { $0.name == "token" })?.value {
+                return CodaResolverConfiguration.configure(endpoint: endpoint, token: token)
+            }
+            return false
+        }
         // The share extension hands a link over inside one of Koda's own.
         let url = YouTubeLink.unwrapped(url)
         guard let link = YouTubeLink(url) else { return false }

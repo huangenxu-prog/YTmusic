@@ -246,6 +246,7 @@ public final class Player {
     private var nextGeneration = 0
     /// Occurrences already retried after a mid-play failure, so a broken song is skipped rather than looped.
     private var retried: Set<UUID> = []
+    private var externalRetries: [UUID: Int] = [:]
     private var extendingWithRadio = false
     private var startedReported: UUID?
     private var observations: [NSKeyValueObservation] = []
@@ -369,6 +370,7 @@ public final class Player {
         guard !songs.isEmpty else { return }
         queue.replace(with: songs, startAt: index, shuffled: shuffled)
         retried = []
+        externalRetries = [:]
         wantsToPlay = true
         loadCurrent(at: 0, fadeIn: fadeOutForSkip())
     }
@@ -689,7 +691,7 @@ public final class Player {
         let withMix = autoMix
         let withChannel = usesChannels
         Task {
-            guard let stream = try? await audio(for: wanted.song) else { return }
+            guard let stream = try? await audio(for: wanted.song), stream.source != .codaResolver else { return }
             let item = makeItem(stream, song: wanted.song)
             // Checked again after the stream: the equalizer may have gone on while it loaded.
             if withChannel || usesChannels { _ = await TransitionDSP.attach(to: item, label: wanted.song.title) }
@@ -744,14 +746,14 @@ public final class Player {
     /// The song's audio: its file when the phone holds all of it, else a stream from YouTube.
     private func audio(for song: Song) async throws -> ResolvedStream {
         if let file = audioStore?.completeStream(song.id) { return file }
-        return try await music.stream(for: song.id, quality: streamQuality)
+        return try await music.stream(for: song, quality: streamQuality)
     }
 
     private func makeItem(_ original: ResolvedStream, song: Song) -> AVPlayerItem {
         let stream = streamRewriter?(original) ?? original
         let asset: AVURLAsset
         // A Data Saver stream isn't kept: the song's file should be the best it can be.
-        if !stream.url.isFileURL, !stream.isMuxed, cachesWhileStreaming, !stream.isDataSaver,
+        if stream.source != .codaResolver, !stream.url.isFileURL, !stream.isMuxed, cachesWhileStreaming, !stream.isDataSaver,
            streamRewriter == nil, let audioStore,
            let loader = CachingLoader(stream: stream, song: song, store: audioStore) {
             asset = loader.makeAsset()
@@ -1312,6 +1314,7 @@ public final class Player {
             Task {
                 if let song = queue.current?.song, let stream = try? await audio(for: song) {
                     if let total = stream.duration { duration = total }
+                    currentStream = stream
                     applyLoudness(stream)
                     updateNowPlaying()
                 }
@@ -1463,7 +1466,11 @@ public final class Player {
         guard let current = queue.current, current.id == id else { return }
         // Silence whatever AVQueuePlayer moved on to while this one reloads.
         avPlayer.pause()
-        guard retried.insert(id).inserted else {
+        let external = currentStream?.videoId == current.song.id &&
+            (currentStream?.source == .vpsResolver || currentStream?.source == .codaResolver)
+        if external && externalRetries[id, default: 0] < 2 {
+            externalRetries[id, default: 0] += 1
+        } else if !retried.insert(id).inserted {
             skipBroken(current, message: "This song stopped loading")
             return
         }

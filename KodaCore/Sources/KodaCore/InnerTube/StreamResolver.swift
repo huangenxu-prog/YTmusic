@@ -1,7 +1,7 @@
 import Foundation
 
 public enum StreamSource: String, Sendable, Hashable {
-    case visionOS, independentExtractor, androidVR, iOS, vpsResolver
+    case visionOS, independentExtractor, androidVR, iOS, vpsResolver, codaResolver
 }
 
 public struct ResolvedStream: Sendable, Equatable {
@@ -25,7 +25,7 @@ public struct ResolvedStream: Sendable, Equatable {
 
     func isFresh(at now: Date = Date()) -> Bool {
         guard let expiresAt else { return true }
-        return expiresAt.timeIntervalSince(now) > 10 * 60
+        return expiresAt.timeIntervalSince(now) > (source == .codaResolver ? 4 : 10 * 60)
     }
 }
 
@@ -69,8 +69,9 @@ actor StreamResolver {
         self.identity = identity
     }
 
-    func resolve(_ videoId: String, quality: StreamQuality = .high) async throws -> ResolvedStream {
-        if let cached = cache[videoId] {
+    func resolve(_ videoId: String, quality: StreamQuality = .high, song: Song? = nil) async throws -> ResolvedStream {
+        let key = song == nil ? videoId : videoId + "|playback"
+        if let cached = cache[key] {
             if let stream = cached.freshPick(quality) {
                 trace("stream resolver: cache hit; expiry known=\(stream.expiresAt != nil)")
                 return stream
@@ -79,16 +80,16 @@ actor StreamResolver {
         } else {
             trace("stream resolver: cache miss")
         }
-        if let running = inFlight[videoId] {
+        if let running = inFlight[key] {
             trace("stream resolver: joining existing request")
             return try await running.value.pick(quality)
         }
         trace("stream resolver: requesting a new playback response")
-        let task = Task { try await self.fetch(videoId) }
-        inFlight[videoId] = task
-        defer { inFlight[videoId] = nil }
+        let task = Task { try await self.fetch(videoId, song: song) }
+        inFlight[key] = task
+        defer { inFlight[key] = nil }
         let choices = try await task.value
-        cache[videoId] = choices
+        cache[key] = choices
         if cache.count > 200 { cache = cache.filter { $0.value.best.isFresh() } }
         return choices.pick(quality)
     }
@@ -131,16 +132,16 @@ actor StreamResolver {
     }
 
     func invalidate(_ videoId: String, refusedIdentity: Bool) async {
-        let previousSource = cache[videoId]?.best.source
-        if let source = previousSource, source != .vpsResolver {
+        let previousSource = cache[videoId + "|playback"]?.best.source ?? cache[videoId]?.best.source
+        if let source = previousSource {
             var failure = activeFailures(for: videoId)
             failure.insert(source)
             failedSources[videoId] = (failure, Date())
             trace("stream resolver: playback failed from \(source.rawValue); rotating source")
         }
         cache[videoId] = nil
-        // A server-resolved address is renewed through the same API.
-        if previousSource == .vpsResolver { return }
+        cache[videoId + "|playback"] = nil
+        if previousSource == .vpsResolver || previousSource == .codaResolver { return }
         if refusedIdentity, let token = await identity.cached {
             _ = await identity.replace(token)
         }
@@ -156,22 +157,44 @@ actor StreamResolver {
         return failure.sources
     }
 
-    private func fetch(_ videoId: String) async throws -> Choices {
+    private func fetch(_ videoId: String, song: Song?) async throws -> Choices {
+        let excluded = activeFailures(for: videoId)
+        var refused = false
         // The personal VPS is primary once configured. Only transport/service
         // failures permit the original local route, never an access refusal.
-        if let token = VPSResolverConfiguration.token, VPSPlaybackExperiment.supports(videoId) {
+        if let token = VPSResolverConfiguration.token, VPSPlaybackExperiment.supports(videoId), !excluded.contains(.vpsResolver) {
             do {
                 return try await VPSPlaybackExperiment.resolve(videoId, token: token, session: session)
             } catch is CancellationError {
                 throw CancellationError()
-            } catch VPSPlaybackExperiment.Failure.serviceUnavailable {
-                trace("stream resolver: VPS unavailable; using local network fallback")
+            } catch MusicError.unplayable(let reason) {
+                // A no-format response can use the unchanged native engine; an explicit refusal cannot.
+                if song == nil { throw MusicError.unplayable(reason) }
+                refused = reason != "No playable audio available"
+            } catch {
+                if song == nil, !(error is VPSPlaybackExperiment.Failure) { throw error }
+                trace("stream resolver: VPS unavailable; trying next source")
             }
-        } else if videoId == VPSPlaybackExperiment.testVideoID {
+        } else if VPSResolverConfiguration.token == nil, videoId == VPSPlaybackExperiment.testVideoID, song == nil {
             return try await VPSPlaybackExperiment.resolve(videoId, token: nil, session: session)
         }
+        if song != nil, VPSResolverConfiguration.token != nil, !refused, !excluded.contains(.vpsResolver) {
+            var failures = activeFailures(for: videoId)
+            failures.insert(.vpsResolver)
+            failedSources[videoId] = (failures, Date())
+        }
+        if let song, !excluded.contains(.codaResolver),
+           let result = try await CodaPlaybackResolver.resolve(song, session: session) {
+            trace("stream resolver: Coda matched an independently authorized full track")
+            return Choices(best: result, light: result)
+        }
+        if song != nil, CodaResolverConfiguration.configuration != nil, !excluded.contains(.codaResolver) {
+            var failures = activeFailures(for: videoId)
+            failures.insert(.codaResolver)
+            failedSources[videoId] = (failures, Date())
+        }
+        if refused { throw MusicError.unplayable("Resolver authorization or playback denied") }
         guard let initialToken = await identity.current() else { throw MusicError.network }
-        let excluded = activeFailures(for: videoId)
         var fallbackToken = initialToken
         var finalError: MusicError = .botCheck
 
