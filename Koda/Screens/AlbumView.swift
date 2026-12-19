@@ -8,6 +8,7 @@ struct AlbumView: View {
     @Environment(Player.self) private var player
     @Environment(Library.self) private var library
     @State private var state: LoadState<AlbumPage> = .loading
+    @State private var finishedLoading = false
     @State private var palette = PaletteModel()
     @State private var opening = Opening()
     /// The animated covers found on this visit, playing in the square cover.
@@ -78,7 +79,7 @@ struct AlbumView: View {
         .background { ArtworkGlow(palette: palette.palette) }
         .navigationTitle(album.title)
         .task { await palette.load(summary.artwork) }
-        .task { if state.value == nil { await load() } }
+        .task { if !finishedLoading { await load() } }
     }
 
     @ViewBuilder
@@ -193,7 +194,7 @@ struct AlbumView: View {
         }
         #endif
         .task { await palette.load(summary.artwork) }
-        .task { if state.value == nil { await load() } }
+        .task { if !finishedLoading { await load() } }
     }
 
     private func header(showsArtwork: Bool) -> some View {
@@ -238,7 +239,7 @@ struct AlbumView: View {
             }
         }
         guard let artistID = page.album.artists.first?.id ?? summary.artists.first?.id,
-              let artistPage = try? await app.music.artist(artistID) else { return }
+              let artistPage = try? await app.music.artist(artistID, metadataOnly: true) else { return }
         let others = (artistPage.albums + artistPage.singles).filter { $0.id != summary.id && !MotionArtworkCatalog.sameRelease($0.title, page.album.title) }
         withAnimation(.smooth) { moreByArtist = Array(others.prefix(12)) }
     }
@@ -254,13 +255,20 @@ struct AlbumView: View {
     }
 
     private func load() async {
-        state = .loading
+        finishedLoading = false
+        if state.value == nil { state = .loading }
         do {
-            let page = try await app.music.album(summary.id)
+            let page = try await app.music.album(summary.id, onProgress: { partial in
+                guard !Task.isCancelled else { return }
+                state = .loaded(partial)
+            })
+            guard !Task.isCancelled else { return }
+            finishedLoading = true
             state = .loaded(page)
             if summary.artwork == nil { await palette.load(page.album.artwork) }
             await lookAround(page)
         } catch {
+            guard !Task.isCancelled else { return }
             state = .failed(error.friendlyMessage)
         }
     }

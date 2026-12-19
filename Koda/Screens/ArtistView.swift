@@ -8,6 +8,7 @@ struct ArtistView: View {
     @Environment(Player.self) private var player
     @Environment(Library.self) private var library
     @State private var state: LoadState<ArtistPage> = .loading
+    @State private var finishedLoading = false
     @State private var palette = PaletteModel()
     @State private var pull: CGFloat = 0
     @State private var aboutExpanded = false
@@ -45,7 +46,7 @@ struct ArtistView: View {
         .navigationTitle(name)
         .task { await palette.load(summary.artwork) }
         .task { if apple == nil { apple = await app.motionArtwork.knownArtist(summary.id) } }
-        .task { if state.value == nil { await load() } }
+        .task { if !finishedLoading { await load() } }
         .task(id: summary.id) { listening = ArtistListening(artistID: summary.id, library: library) }
     }
 
@@ -226,7 +227,7 @@ struct ArtistView: View {
         .task(id: ambienceArtwork?.url) { await palette.load(ambienceArtwork) }
         // Known from an earlier visit, the moving portrait is there from the first frame.
         .task { if apple == nil { apple = await app.motionArtwork.knownArtist(summary.id) } }
-        .task { if state.value == nil { await load() } }
+        .task { if !finishedLoading { await load() } }
         .task(id: summary.id) { listening = ArtistListening(artistID: summary.id, library: library) }
     }
 
@@ -375,15 +376,22 @@ struct ArtistView: View {
     }
 
     private func load() async {
-        state = .loading
+        finishedLoading = false
+        if state.value == nil { state = .loading }
         do {
-            let page = try await app.music.artist(summary.id)
+            let page = try await app.music.artist(summary.id, onProgress: { partial in
+                guard !Task.isCancelled else { return }
+                state = .loaded(partial)
+            })
+            guard !Task.isCancelled else { return }
+            finishedLoading = true
             state = .loaded(page)
             // The iPhone's colours follow whichever portrait shows (`ambienceArtwork`).
             if Platform.isMac { await palette.load(page.artist.artwork ?? page.banner) }
             let found = await app.appleArtist(page.artist, page: page)
             if found != apple { withAnimation(.smooth) { apple = found } }
         } catch {
+            guard !Task.isCancelled else { return }
             state = .failed(error.friendlyMessage)
         }
     }

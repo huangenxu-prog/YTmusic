@@ -70,17 +70,26 @@ actor StreamResolver {
     private var eligibility: [String: (Bool, Date)] = [:]
     private var checking: [String: Task<Bool, Never>] = [:]
 
-    /// Positive evidence is a short-lived verdict, never a stored media URL.
-    func eligibleSongs(_ songs: [Song], limit: Int = 16) async -> [Song] {
+    /// Return cached admissions first, then publish each completed successful check in source order.
+    func eligibleSongs(_ songs: [Song], limit: Int = 16,
+                       onProgress: (@MainActor @Sendable ([Song]) -> Void)? = nil) async -> [Song] {
         var seen = Set<String>()
         let candidates = Array(songs.filter { seen.insert($0.id).inserted }.prefix(limit))
-        let admitted = await withTaskGroup(of: (String, Bool).self) { group in
-            for song in candidates { group.addTask { (song.id, await self.isEligible(song)) } }
-            var ids = Set<String>()
-            for await (id, ok) in group { if ok { ids.insert(id) } }
-            return ids
+        var ids = Set(candidates.filter { cachedEligibility($0.id) == true }.map(\.id))
+        let pending = candidates.filter { cachedEligibility($0.id) == nil }
+        if !Task.isCancelled { await onProgress?(songs.filter { ids.contains($0.id) }) }
+        await withTaskGroup(of: (String, Bool).self) { group in
+            for song in pending {
+                group.addTask(priority: .utility) { (song.id, await self.isEligible(song)) }
+            }
+            for await (id, ok) in group {
+                guard !Task.isCancelled else { group.cancelAll(); break }
+                if ok, ids.insert(id).inserted {
+                    await onProgress?(songs.filter { ids.contains($0.id) })
+                }
+            }
         }
-        return songs.filter { admitted.contains($0.id) }
+        return songs.filter { ids.contains($0.id) }
     }
 
     private func cachedEligibility(_ id: String) -> Bool? {
@@ -92,8 +101,8 @@ actor StreamResolver {
         while !Task.isCancelled {
             if let cached = cachedEligibility(song.id) { return cached }
             if let existing = checking[song.id] { return await existing.value }
-            if checking.count < 3 {
-                let task = Task { [self] in
+            if checking.count < 2 {
+                let task = Task(priority: .utility) { [self] in
                     let ok: Bool
                     ok = (try? await resolve(song.id, song: song, freshPlaybackAttempt: true)) != nil
                     finishEligibility(song.id, ok: ok)

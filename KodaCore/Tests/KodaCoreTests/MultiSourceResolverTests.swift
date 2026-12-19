@@ -7,7 +7,23 @@ private actor ResolverAttemptRecorder {
     func add(_ source: StreamSource) { sources.append(source) }
 }
 
+@MainActor private final class AdmissionUpdates {
+    var values: [[Song]] = []
+}
+
 @Suite struct MultiSourceResolverTests {
+    @MainActor @Test func rejectedTracksNeverAppearInProgress() async {
+        let session = URLSession(configuration: .ephemeral)
+        let identity = VisitorIdentity(session: session, suite: UUID().uuidString)
+        let resolver = StreamResolver(session: session, identity: identity)
+        let song = Song(id: "rejected-fixture", title: "Fixture", artistLine: "Artist")
+        await resolver.invalidate(song.id, refusedIdentity: true, source: .studioResolver)
+        let updates = AdmissionUpdates()
+        let result = await resolver.eligibleSongs([song], onProgress: { updates.values.append($0) })
+        #expect(result.isEmpty)
+        #expect(updates.values == [[]])
+    }
+
     @Test func studioUnknownExpiryAllowsOnlyImmediateAuthorizedHTTPSPlayback() throws {
         let trackData = try JSONSerialization.data(withJSONObject: [
             "source": "tx", "sourceID": "fixture-id", "title": "Fixture", "artist": "Artist"

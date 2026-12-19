@@ -172,13 +172,14 @@ public final class YouTubeMusic: Sendable {
 
     // MARK: Studio discovery admission
 
-    public func verifiedSongs(_ songs: [Song], limit: Int = 16) async -> [Song] {
-        await streams.eligibleSongs(songs, limit: limit)
+    public func verifiedSongs(_ songs: [Song], limit: Int = 16,
+                              onProgress: (@MainActor @Sendable ([Song]) -> Void)? = nil) async -> [Song] {
+        await streams.eligibleSongs(songs, limit: limit, onProgress: onProgress)
     }
 
-    private func filtered(_ original: ShelfPage) async -> ShelfPage {
+    private static func admitted(_ original: ShelfPage, songs: [Song]) -> ShelfPage {
         var page = original
-        let allowed = Set((await verifiedSongs(page.quickPicks + page.songs, limit: 8)).map(\.id))
+        let allowed = Set(songs.map(\.id))
         page.quickPicks = page.quickPicks.filter { allowed.contains($0.id) }
         page.shelves = page.shelves.compactMap { shelf in
             var result = shelf
@@ -191,11 +192,17 @@ public final class YouTubeMusic: Sendable {
         return page
     }
 
-    private func filtered(_ original: SearchResults) async -> SearchResults {
+    private func filtered(_ original: ShelfPage, metadataOnly: Bool = false,
+                          onProgress: (@MainActor @Sendable (ShelfPage) -> Void)? = nil) async -> ShelfPage {
+        if metadataOnly { return Self.admitted(original, songs: []) }
+        let songs = await verifiedSongs(original.quickPicks + original.songs, limit: 8,
+            onProgress: { songs in onProgress?(Self.admitted(original, songs: songs)) })
+        return Self.admitted(original, songs: songs)
+    }
+
+    private static func admitted(_ original: SearchResults, songs: [Song]) -> SearchResults {
         var result = original
-        let topSongs: [Song]
-        if case .song(let song)? = result.top { topSongs = [song] } else { topSongs = [] }
-        let allowed = Set((await verifiedSongs(topSongs + result.topSongs + result.songs + result.videos)).map(\.id))
+        let allowed = Set(songs.map(\.id))
         if case .song(let song)? = result.top, !allowed.contains(song.id) { result.top = nil }
         result.topSongs = result.topSongs.filter { allowed.contains($0.id) }
         result.songs = result.songs.filter { allowed.contains($0.id) }
@@ -203,13 +210,23 @@ public final class YouTubeMusic: Sendable {
         return result
     }
 
+    private func filtered(_ original: SearchResults,
+                          onProgress: (@MainActor @Sendable (SearchResults) -> Void)? = nil) async -> SearchResults {
+        let topSongs: [Song]
+        if case .song(let song)? = original.top { topSongs = [song] } else { topSongs = [] }
+        let songs = await verifiedSongs(topSongs + original.topSongs + original.songs + original.videos,
+            onProgress: { songs in onProgress?(Self.admitted(original, songs: songs)) })
+        return Self.admitted(original, songs: songs)
+    }
+
     // MARK: Browse
 
-    public func home(params: String? = nil) async throws -> ShelfPage {
+    public func home(params: String? = nil, onProgress: (@MainActor @Sendable (ShelfPage) -> Void)? = nil) async throws -> ShelfPage {
         var payload: [String: Any] = ["browseId": "FEmusic_home"]
         if let params { payload["params"] = params }
         var root = try await api.music("browse", payload)
         var page = Pages.shelves(root)
+        if !Task.isCancelled { await onProgress?(Self.admitted(page, songs: [])) }
         // Signed in, Home comes three shelves at a time and Quick picks isn't among the first
         // three (seen October 2026: Listen again, a seasonal shelf, Albums for you, then Quick
         // picks on the next page). Read on until it shows and there are enough of the account's
@@ -219,7 +236,7 @@ public final class YouTubeMusic: Sendable {
             root = try await api.music("browse", ["continuation": token])
             page.append(Pages.shelves(root))
         }
-        return await filtered(page)
+        return await filtered(page, onProgress: onProgress)
     }
 
     /// How many more pages of Home are read looking for Quick picks and the account's shelves.
@@ -227,7 +244,7 @@ public final class YouTubeMusic: Sendable {
     /// Shelves wanted from the account's Home, Quick picks among them.
     static let homeShelvesWanted = 9
 
-    public func explore() async throws -> ShelfPage {
+    public func explore(metadataOnly: Bool = false, onProgress: (@MainActor @Sendable (ShelfPage) -> Void)? = nil) async throws -> ShelfPage {
         let raw: ShelfPage = try await page("explore|zh-CN|HK") { [api] in
             let payload = ["browseId": "FEmusic_explore"]
             do {
@@ -238,7 +255,7 @@ public final class YouTubeMusic: Sendable {
             }
             return Pages.shelves(try await api.music("browse", payload))
         }
-        return await filtered(raw)
+        return await filtered(raw, metadataOnly: metadataOnly, onProgress: onProgress)
     }
 
     /// YouTube Music's charts for a country, by its two-letter code ("ZZ" is global), or for
@@ -281,7 +298,7 @@ public final class YouTubeMusic: Sendable {
         try await rawCharts(country: country).artists
     }
 
-    public func mood(_ mood: Mood) async throws -> ShelfPage {
+    public func mood(_ mood: Mood, metadataOnly: Bool = false, onProgress: (@MainActor @Sendable (ShelfPage) -> Void)? = nil) async throws -> ShelfPage {
         let raw: ShelfPage = try await page("mood|zh-CN|HK|\(mood.browseId)|\(mood.params ?? "")") { [api] in
             var payload: [String: Any] = ["browseId": mood.browseId]
             if let params = mood.params { payload["params"] = params }
@@ -293,7 +310,7 @@ public final class YouTubeMusic: Sendable {
             }
             return Pages.shelves(try await api.music("browse", payload))
         }
-        return await filtered(raw)
+        return await filtered(raw, metadataOnly: metadataOnly, onProgress: onProgress)
     }
 
     /// A new anonymous identity, for a switch to or from an account. The token is the bot
@@ -311,7 +328,7 @@ public final class YouTubeMusic: Sendable {
 
     // MARK: Search
 
-    public func search(_ query: String, filter: SearchFilter = .all) async throws -> SearchResults {
+    public func search(_ query: String, filter: SearchFilter = .all, onProgress: (@MainActor @Sendable (SearchResults) -> Void)? = nil) async throws -> SearchResults {
         let scope = await accounts.cacheScope
         let key = "\(scope)|\(filter.params ?? "all")|\(query)"
         let raw: SearchResults = try await searchPages.value(key) {
@@ -321,7 +338,7 @@ public final class YouTubeMusic: Sendable {
             try Task.checkCancellation()
             return result
         }
-        return await filtered(raw)
+        return await filtered(raw, onProgress: onProgress)
     }
 
     public func suggestions(_ query: String) async throws -> [String] {
@@ -331,9 +348,14 @@ public final class YouTubeMusic: Sendable {
 
     // MARK: Pages
 
-    public func album(_ id: String) async throws -> AlbumPage {
-        var result = try await page("album|\(id)") { try await self.fetchAlbum(id) }
-        result.songs = await verifiedSongs(result.songs, limit: 24)
+    public func album(_ id: String, onProgress: (@MainActor @Sendable (AlbumPage) -> Void)? = nil) async throws -> AlbumPage {
+        let raw = try await page("album|\(id)") { try await self.fetchAlbum(id) }
+        var result = raw
+        result.songs = await verifiedSongs(raw.songs, limit: 24, onProgress: { songs in
+            var partial = raw
+            partial.songs = songs
+            onProgress?(partial)
+        })
         return result
     }
 
@@ -348,22 +370,36 @@ public final class YouTubeMusic: Sendable {
         return page
     }
 
-    public func artist(_ id: String) async throws -> ArtistPage {
-        var result = try await page("artist|\(id)") { [api] in
+    public func artist(_ id: String, metadataOnly: Bool = false, onProgress: (@MainActor @Sendable (ArtistPage) -> Void)? = nil) async throws -> ArtistPage {
+        let raw = try await page("artist|\(id)") { [api] in
             let root = try await api.music("browse", ["browseId": id])
             guard let page = Pages.artist(root, id: id) else { throw MusicError.badResponse(200) }
             return page
         }
-        let allowed = Set((await verifiedSongs(result.topSongs + result.videos + result.livePerformances)).map(\.id))
+        if metadataOnly { return Self.admitted(raw, songs: []) }
+        let songs = await verifiedSongs(raw.topSongs + raw.videos + raw.livePerformances, onProgress: { songs in
+            onProgress?(Self.admitted(raw, songs: songs))
+        })
+        return Self.admitted(raw, songs: songs)
+    }
+
+    private static func admitted(_ raw: ArtistPage, songs: [Song]) -> ArtistPage {
+        var result = raw
+        let allowed = Set(songs.map(\.id))
         result.topSongs = result.topSongs.filter { allowed.contains($0.id) }
         result.videos = result.videos.filter { allowed.contains($0.id) }
         result.livePerformances = result.livePerformances.filter { allowed.contains($0.id) }
         return result
     }
 
-    public func playlist(_ id: String) async throws -> PlaylistPage {
-        var result = try await page("playlist|\(id)") { try await self.fetchPlaylist(id) }
-        result.songs = await verifiedSongs(result.songs, limit: 24)
+    public func playlist(_ id: String, onProgress: (@MainActor @Sendable (PlaylistPage) -> Void)? = nil) async throws -> PlaylistPage {
+        let raw = try await page("playlist|\(id)") { try await self.fetchPlaylist(id) }
+        var result = raw
+        result.songs = await verifiedSongs(raw.songs, limit: 24, onProgress: { songs in
+            var partial = raw
+            partial.songs = songs
+            onProgress?(partial)
+        })
         return result
     }
 
@@ -375,9 +411,9 @@ public final class YouTubeMusic: Sendable {
     }
 
     /// The next page of a playlist's tracks.
-    public func playlistMore(_ continuation: String) async throws -> (songs: [Song], continuation: String?) {
+    public func playlistMore(_ continuation: String, onProgress: (@MainActor @Sendable ([Song]) -> Void)? = nil) async throws -> (songs: [Song], continuation: String?) {
         let raw = try await rawPlaylistMore(continuation)
-        return (await verifiedSongs(raw.songs, limit: 24), raw.continuation)
+        return (await verifiedSongs(raw.songs, limit: 24, onProgress: onProgress), raw.continuation)
     }
 
     private func rawPlaylistMore(_ continuation: String) async throws -> (songs: [Song], continuation: String?) {
@@ -403,13 +439,13 @@ public final class YouTubeMusic: Sendable {
     // MARK: Radio
 
     /// The radio that follows `videoId`, the seed itself first.
-    public func radio(for videoId: String) async throws -> (songs: [Song], continuation: String?) {
+    public func radio(for videoId: String, onProgress: (@MainActor @Sendable ([Song]) -> Void)? = nil) async throws -> (songs: [Song], continuation: String?) {
         let root = try await api.music("next", [
             "videoId": videoId, "playlistId": "RDAMVM" + videoId, "isAudioOnly": true,
             "tunerSettingValue": "AUTOMIX_SETTING_NORMAL",
         ])
         let raw = Pages.queue(root)
-        let admitted = await verifiedSongs(raw.songs)
+        let admitted = await verifiedSongs(raw.songs, onProgress: onProgress)
         if admitted.count < 3, let continuation = raw.continuation {
             if let more = try? await radioMore(for: videoId, continuation: continuation) {
                 var seen = Set(admitted.map(\.id))

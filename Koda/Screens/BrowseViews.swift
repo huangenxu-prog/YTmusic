@@ -7,6 +7,7 @@ struct MoodView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @State private var state: LoadState<[Shelf]> = .loading
+    @State private var finishedLoading = false
 
     var body: some View {
         if Platform.isMac {
@@ -17,7 +18,7 @@ struct MoodView: View {
                 }
             }
             .navigationTitle(String(localized: String.LocalizationValue(mood.title)))
-            .task { if state.value == nil { await load() } }
+            .task { if !finishedLoading { await load() } }
         } else {
             phoneBody
         }
@@ -35,13 +36,20 @@ struct MoodView: View {
             }
         }
         .navigationTitle(String(localized: String.LocalizationValue(mood.title)))
-        .task { if state.value == nil { await load() } }
+        .task { if !finishedLoading { await load() } }
     }
 
     private func load() async {
-        state = .loading
+        finishedLoading = false
+        if state.value == nil { state = .loading }
         do {
-            state = .loaded(try await app.music.mood(mood).shelves)
+            let page = try await app.music.mood(mood, onProgress: { partial in
+                guard !Task.isCancelled else { return }
+                state = .loaded(partial.shelves)
+            })
+            guard !Task.isCancelled else { return }
+            finishedLoading = true
+            state = .loaded(page.shelves)
         } catch {
             state = .failed(error.friendlyMessage)
         }

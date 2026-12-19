@@ -37,7 +37,7 @@ final class SearchModel {
         let previous = coverQueue
         let task = Task { [weak self] in
             await previous?.value
-            guard let page = try? await music.mood(mood) else { return }
+            guard let page = try? await music.mood(mood, metadataOnly: true) else { return }
             var covers: [Artwork] = []
             for item in page.shelves.flatMap(\.items) where covers.count < 2 {
                 switch item {
@@ -73,7 +73,7 @@ final class SearchModel {
     }
 
     func loadMoods(music: YouTubeMusic) async {
-        guard !moodsFresh, let explore = try? await music.explore() else { return }
+        guard !moodsFresh, let explore = try? await music.explore(metadataOnly: true) else { return }
         let fresh = Self.prioritizeMandopop(explore.moods.filter { $0.browseId != "FEmusic_home" })
         guard !fresh.isEmpty else { return }
         moodsFresh = true
@@ -118,7 +118,11 @@ final class SearchModel {
         results = .loading
         let task = Task { [weak self] in
             do {
-                let found = try await music.search(submitted, filter: filter)
+                let found = try await music.search(submitted, filter: filter, onProgress: { [weak self] partial in
+                    guard !Task.isCancelled, let self, self.searchGeneration == generation,
+                          self.submitted == submitted, self.filter == filter else { return }
+                    self.results = .loaded(partial)
+                })
                 guard !Task.isCancelled, let self, self.searchGeneration == generation,
                       self.submitted == submitted, self.filter == filter else { return }
                 self.results = .loaded(found)

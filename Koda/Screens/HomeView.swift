@@ -67,6 +67,7 @@ final class HomeModel {
     private(set) var loadedAt: Date?
     /// What's shown came from the last launch's snapshot and hasn't been refreshed yet.
     private(set) var isFromSnapshot = false
+    @ObservationIgnored private var loadGeneration = 0
 
     /// Home as it was last shown, saved to disk so a cold launch opens on it.
     nonisolated private struct Saved: Codable, Sendable {
@@ -112,6 +113,8 @@ final class HomeModel {
         yourArtists = topArtists(library)
         if state.value == nil { state = .loading }
         if mix == nil, includesMix { mixPending = true }
+        loadGeneration += 1
+        let generation = loadGeneration
         let recent = library.recent
         let taste = Taste(library: library)
         // What the listener asked not to be offered stays out of everything Home suggests.
@@ -123,34 +126,19 @@ final class HomeModel {
         // Home is the listener's own: Your Mix, Quick picks, what they go back to and play. From
         // YouTube it takes the charts, as one row, trending songs for someone new, and signed in,
         // the account's own Quick picks.
-        async let explore = music.explore()
-        async let charts = try? music.chartPlaylists()
-        async let picks = quickPicks(music: music, recent: recent, liked: liked, signedIn: signedIn)
-        do {
-            var content = Content()
-            let explorePage = try await explore
-            content.trending = trending(explorePage).filter { !hidden.hides($0) }
-            content.charts = await charts ?? []
-            let (title, songs, accountShelves) = await picks
-            content.quickPicksTitle = title
-            let offered = songs.filter { !hidden.hides($0) }
-            content.quickPicks = offered.isEmpty ? content.trending : offered
-            content.accountShelves = accountShelves.compactMap { shelf in
-                var shelf = shelf
-                shelf.items = shelf.items.filter { item in
-                    if case .song(let song) = item { return !hidden.hides(song) }
-                    return true
-                }
-                return shelf.items.count >= 3 ? shelf : nil
-            }
-            state = .loaded(content)
-            loadedAt = Date()
-            if includesMix, mix == nil, taste.isEmpty, !content.trending.isEmpty {
-                mix = Mix(artists: Array(Set(content.trending.map(Taste.leadArtist))).sorted().prefix(3).map { $0 },
-                          songs: content.trending, isPersonal: false)
-            }
-        } catch {
-            if state.value == nil { state = .failed(error.friendlyMessage) }
+        // Each independent section updates as soon as it has data; no radio or song
+        // admission check can hold up the charts, artwork or other navigation.
+        async let chartWork: Void = loadCharts(music: music, generation: generation)
+        async let exploreWork: Void = loadTrending(music: music, hidden: hidden, generation: generation)
+        async let pickWork: Void = loadQuickPicks(music: music, recent: recent, liked: liked,
+                                                signedIn: signedIn, hidden: hidden, generation: generation)
+        _ = await (chartWork, exploreWork, pickWork)
+        guard !Task.isCancelled, loadGeneration == generation else { return }
+        if state.value == nil { state = .failed("Couldn't load music") }
+        loadedAt = Date()
+        if includesMix, mix == nil, taste.isEmpty, let trending = state.value?.trending, !trending.isEmpty {
+            mix = Mix(artists: Array(Set(trending.map(Taste.leadArtist))).sorted().prefix(3).map { $0 },
+                      songs: trending, isPersonal: false)
         }
         await withTaskGroup(of: Void.self) { group in
             if includesMix {
@@ -158,6 +146,7 @@ final class HomeModel {
             }
             group.addTask { await self.loadArtists(music: music, picks: pickedArtists, library: library, hidden: hidden, motion: motion) }
         }
+        guard !Task.isCancelled, loadGeneration == generation else { return }
         // Radios that all failed still leave a card: trending songs, as for someone new.
         if includesMix, mix == nil, let trending = state.value?.trending, !trending.isEmpty {
             mix = Mix(artists: Array(Set(trending.map(Taste.leadArtist))).sorted().prefix(3).map { $0 }, songs: trending, isPersonal: false)
@@ -167,6 +156,72 @@ final class HomeModel {
             isFromSnapshot = false
             Snapshot.save(Saved(content: content, mix: mix, artistPhotos: artistPhotos, loadedAt: loadedAt,
                                 latestReleases: latestReleases, similar: similar, spotlight: spotlight), snapshotName)
+        }
+    }
+
+    private func updateContent(_ generation: Int, _ update: (inout Content) -> Void) {
+        guard !Task.isCancelled, loadGeneration == generation else { return }
+        var content = state.value ?? Content()
+        update(&content)
+        state = .loaded(content)
+    }
+
+    private func loadCharts(music: YouTubeMusic, generation: Int) async {
+        guard let charts = try? await music.chartPlaylists() else { return }
+        updateContent(generation) { $0.charts = charts }
+    }
+
+    private func loadTrending(music: YouTubeMusic, hidden: NotInterested, generation: Int) async {
+        func publish(_ page: ShelfPage) {
+            let songs = trending(page).filter { !hidden.hides($0) }
+            updateContent(generation) { content in
+                let usedTrending = content.quickPicks.isEmpty || content.quickPicks == content.trending
+                content.trending = songs
+                if usedTrending { content.quickPicks = songs }
+            }
+        }
+        if let page = try? await music.explore(onProgress: { [weak self] page in
+            guard let self else { return }
+            let songs = self.trending(page).filter { !hidden.hides($0) }
+            self.updateContent(generation) { content in
+                let usedTrending = content.quickPicks.isEmpty || content.quickPicks == content.trending
+                content.trending = songs
+                if usedTrending { content.quickPicks = songs }
+            }
+        }) { publish(page) }
+    }
+
+    private func publishPicks(_ songs: [Song], shelves: [Shelf]?, hidden: NotInterested, generation: Int) {
+        updateContent(generation) { content in
+            let offered = songs.filter { !hidden.hides($0) }
+            content.quickPicksTitle = "Quick picks"
+            content.quickPicks = offered.isEmpty ? content.trending : offered
+            if let shelves {
+                content.accountShelves = shelves.compactMap { shelf in
+                    var shelf = shelf
+                    shelf.items = shelf.items.filter { item in
+                        if case .song(let song) = item { return !hidden.hides(song) }
+                        return true
+                    }
+                    return shelf.items.isEmpty ? nil : shelf
+                }
+            }
+        }
+    }
+
+    private func loadQuickPicks(music: YouTubeMusic, recent: [Song], liked: [Song], signedIn: Bool,
+                                hidden: NotInterested, generation: Int) async {
+        if signedIn, let home = try? await music.home(onProgress: { [weak self] page in
+            self?.publishPicks(page.quickPicks, shelves: page.shelvesBesideQuickPicks, hidden: hidden, generation: generation)
+        }) {
+            publishPicks(home.quickPicks, shelves: home.shelvesBesideQuickPicks, hidden: hidden, generation: generation)
+            if home.quickPicks.count >= 3 { return }
+        }
+        guard !Task.isCancelled, let seed = recent.first ?? liked.first else { return }
+        if let radio = try? await music.radio(for: seed.id, onProgress: { [weak self] songs in
+            self?.publishPicks(songs.filter { $0.id != seed.id }, shelves: nil, hidden: hidden, generation: generation)
+        }) {
+            publishPicks(radio.songs.filter { $0.id != seed.id }, shelves: nil, hidden: hidden, generation: generation)
         }
     }
 
@@ -213,7 +268,7 @@ final class HomeModel {
         let portraitsOnly = played.filter { !leading.contains($0) && artistPhotos[$0] == nil }
         let pages = await withTaskGroup(of: (String, ArtistPage?).self) { group in
             for id in leading + portraitsOnly {
-                group.addTask { (id, try? await music.artist(id)) }
+                group.addTask { (id, try? await music.artist(id, metadataOnly: true)) }
             }
             var found: [String: ArtistPage] = [:]
             for await (id, page) in group { if let page { found[id] = page } }
@@ -283,22 +338,6 @@ final class HomeModel {
             if let ref = stats.song.artists.first, ref.id != nil { refs[ref.name] = ref }
         }
         return taste.artists.compactMap { refs[$0] }.prefix(limit).map { $0 }
-    }
-
-    /// Signed in, the account's Quick picks from YouTube Music's own Home, as Koda for Android
-    /// takes them. Otherwise, or when that comes back short, songs like the last one played or,
-    /// with nothing played yet, the newest liked; with neither, nothing (trending fills in).
-    /// The account's other shelves come back with them, from the same pages.
-    private func quickPicks(music: YouTubeMusic, recent: [Song], liked: [Song], signedIn: Bool) async -> (String, [Song], [Shelf]) {
-        var shelves: [Shelf] = []
-        if signedIn, let home = try? await music.home() {
-            shelves = home.shelvesBesideQuickPicks
-            let songs = home.quickPicks
-            if songs.count >= 3 { return ("Quick picks", Array(songs.prefix(20)), shelves) }
-        }
-        guard let seed = recent.first ?? liked.first, let radio = try? await music.radio(for: seed.id) else { return ("Quick picks", [], shelves) }
-        let songs = Array(radio.songs.filter { $0.id != seed.id }.prefix(20))
-        return ("Quick picks", songs, shelves)
     }
 
     private func trending(_ explore: ShelfPage?) -> [Song] {

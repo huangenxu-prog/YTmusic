@@ -8,6 +8,7 @@ struct PlaylistView: View {
     @Environment(Player.self) private var player
     @Environment(Library.self) private var library
     @State private var state: LoadState<PlaylistPage> = .loading
+    @State private var finishedLoading = false
     @State private var songs: [Song] = []
     @State private var continuation: String?
     @State private var loadingMore = false
@@ -49,7 +50,7 @@ struct PlaylistView: View {
         .background { ArtworkGlow(palette: palette.palette) }
         .navigationTitle(title)
         .task { await palette.load(summary.artwork) }
-        .task { if state.value == nil { await load() } }
+        .task { if !finishedLoading { await load() } }
     }
 
     @ViewBuilder
@@ -138,7 +139,7 @@ struct PlaylistView: View {
         }
         #endif
         .task { await palette.load(summary.artwork) }
-        .task { if state.value == nil { await load() } }
+        .task { if !finishedLoading { await load() } }
     }
 
     private func play(shuffled: Bool) {
@@ -147,14 +148,30 @@ struct PlaylistView: View {
     }
 
     private func load() async {
-        state = .loading
+        finishedLoading = false
+        if state.value == nil { state = .loading }
+        continuation = nil
+        loadingMore = true
+        defer { loadingMore = false }
         do {
-            let page = try await app.music.playlist(summary.id)
+            let page = try await app.music.playlist(summary.id, onProgress: { partial in
+                guard !Task.isCancelled else { return }
+                songs = partial.songs
+                state = .loaded(partial)
+            })
+            guard !Task.isCancelled else { return }
+            finishedLoading = true
             songs = page.songs
             continuation = page.continuation
             state = .loaded(page)
             if summary.artwork == nil { await palette.load(page.playlist.artwork) }
+            // Rows may already have appeared before the continuation became available.
+            if songs.count < 10, continuation != nil {
+                loadingMore = false
+                await loadMore()
+            }
         } catch {
+            guard !Task.isCancelled else { return }
             state = .failed(error.friendlyMessage)
         }
     }
@@ -178,8 +195,12 @@ struct PlaylistView: View {
         guard !loadingMore, let token = continuation else { return }
         loadingMore = true
         defer { loadingMore = false }
-        guard let page = try? await app.music.playlistMore(token) else { return }
-        songs += page.songs
+        let previous = songs
+        guard let page = try? await app.music.playlistMore(token, onProgress: { partial in
+            guard !Task.isCancelled else { return }
+            songs = previous + partial
+        }), !Task.isCancelled else { return }
+        songs = previous + page.songs
         continuation = page.continuation
     }
 }

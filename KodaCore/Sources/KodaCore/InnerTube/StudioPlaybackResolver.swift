@@ -199,9 +199,49 @@ enum StudioPlaybackResolver {
                               expiresAt: reply.expires_in == 0 ? nil : now.addingTimeInterval(Double(reply.expires_in) - 2), source: .studioResolver)
     }
 
+    // A previously verified platform track can be reused to request a fresh authorized
+    // address. Never store the address here or reuse a failed authorization.
+    private actor MatchCache {
+        struct Entry: Sendable {
+            let track: Track
+            let expires: Date
+        }
+        private var entries: [String: Entry] = [:]
+
+        func get(_ key: String) -> Track? {
+            guard let entry = entries[key], entry.expires > Date() else {
+                entries[key] = nil
+                return nil
+            }
+            return entry.track
+        }
+
+        func put(_ track: Track, key: String) {
+            if entries.count >= 1000 {
+                entries = entries.filter { $0.value.expires > Date() }
+                if entries.count >= 1000 { entries.removeAll(keepingCapacity: true) }
+            }
+            entries[key] = Entry(track: track, expires: Date().addingTimeInterval(3600))
+        }
+
+        func remove(_ key: String) { entries[key] = nil }
+    }
+
+    private static let matchesCache = MatchCache()
+
     static func resolve(_ song: Song, session: URLSession) async throws -> ResolvedStream? {
         guard !song.title.isEmpty, !song.artistLine.isEmpty else { return nil }
         let title = song.title, artist = song.artistLine
+        let key = song.id + "|" + title + "|" + artist
+        var attemptedSource: String?
+        if let track = await matchesCache.get(key) {
+            if let stream = try await resolveTrack(track, videoId: song.id, session: session),
+               await mediaReachable(stream, session: session) {
+                return stream
+            }
+            await matchesCache.remove(key)
+            attemptedSource = track.source
+        }
         let candidates = try await withThrowingTaskGroup(of: [Track].self) { group in
             for platform in platforms {
                 group.addTask { try await tracks(platform: platform, title: title, artist: artist, session: session) }
@@ -212,11 +252,12 @@ enum StudioPlaybackResolver {
         }
         // The existing Studio platform order; at most one exact match per platform.
         let selected = platforms.compactMap { platform in candidates.first(where: { $0.source == platform }) }
-        for track in selected {
+        for track in selected where track.source != attemptedSource {
             try Task.checkCancellation()
             let start = ContinuousClock.now
             if let stream = try await resolveTrack(track, videoId: song.id, session: session),
                await mediaReachable(stream, session: session) {
+                await matchesCache.put(track, key: key)
                 ResolverDiagnostics.event("Studio playback platform=\(track.source) result=resolved elapsed=\(start.duration(to: .now))")
                 return stream
             }
