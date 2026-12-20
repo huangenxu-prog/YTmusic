@@ -1,0 +1,49 @@
+name: YTmusic modular Lily playback
+on:
+  push:
+    branches: [rebuild/lily-clean]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lily-core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/rebuild/lily-clean'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Materialize only pinned Lily playback package
+        run: bash tools/materialize-lily-core.sh
+      - name: Select existing YTmusic toolchain
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+      - name: Compile original YTmusic with YTMKit adapter
+        run: |
+          set -o pipefail
+          xcodebuild -project Koda.xcodeproj -scheme Koda -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -n 60
+      - name: Package test candidate
+        run: |
+          rm -rf Payload YTmusic-2.0.0-build9.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Koda.app Payload/
+          zip -qry YTmusic-2.0.0-build9.ipa Payload
+          shasum -a 256 YTmusic-2.0.0-build9.ipa > YTmusic-2.0.0-build9.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTmusic-2.0.0-build9-Lily-core
+          path: |
+            YTmusic-2.0.0-build9.ipa
+            YTmusic-2.0.0-build9.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lily-core-build-log
+          path: build.log
+          if-no-files-found: ignore

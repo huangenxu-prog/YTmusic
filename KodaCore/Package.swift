@@ -7,8 +7,13 @@ let package = Package(
     products: [
         .library(name: "KodaCore", targets: ["KodaCore"]),
     ],
+    dependencies: [.package(path: "../Vendor/YTMKit")],
     targets: [
-        .target(name: "KodaCore"),
+        .target(name: "KodaCore", dependencies: [
+            .product(name: "YTMCore", package: "YTMKit"),
+            .product(name: "YTMAudio", package: "YTMKit"),
+            .product(name: "YTMPlayback", package: "YTMKit"),
+        ]),
         .testTarget(
             name: "KodaCoreTests",
             dependencies: ["KodaCore"],
