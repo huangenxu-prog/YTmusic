@@ -487,6 +487,45 @@ index d19d274..615e67d 100644
          }
          LyricsRows()
          SettingSection(title: "Browsing") {
+diff --git a/App/Sources/Settings/DownloadSettings.swift b/App/Sources/Settings/DownloadSettings.swift
+index 2c8ee14..e2c4ca4 100644
+--- a/App/Sources/Settings/DownloadSettings.swift
++++ b/App/Sources/Settings/DownloadSettings.swift
+@@ -89,17 +89,29 @@ private struct CacheRows: View {
+     }
+ 
+     private func measure(audio measuresAudio: Bool = true, kinds: [CacheKind] = CacheKind.allCases) async {
+-        async let audioBytes: Int64? = measuresAudio ? await app.audio.cacheSizeBytes : nil
+-        let kindBytes = await withTaskGroup(of: (CacheKind, Int64).self, returning: [CacheKind: Int64].self) { group in
++        // Use the same structured task group for all cache measurements.
++        // This avoids the SDK26 compiler's async-let Int64 actor reabstraction crash.
++        let (audioBytes, kindBytes) = await withTaskGroup(
++            of: (CacheKind?, Int64).self,
++            returning: (Int64?, [CacheKind: Int64]).self
++        ) { group in
++            let audioPlayer = app.audio
+             let player = app.player
++            if measuresAudio {
++                group.addTask { (nil, await audioPlayer.cacheSizeBytes) }
++            }
+             for kind in kinds {
+                 group.addTask { (kind, await player.cacheBytes(kind)) }
+             }
++            var measuredAudio: Int64?
+             var found: [CacheKind: Int64] = [:]
+-            for await (kind, bytes) in group { found[kind] = bytes }
+-            return found
++            for await (kind, bytes) in group {
++                if let kind { found[kind] = bytes }
++                else { measuredAudio = bytes }
++            }
++            return (measuredAudio, found)
+         }
+-        if let bytes = await audioBytes { audio = bytes }
++        if let bytes = audioBytes { audio = bytes }
+         if !kindBytes.isEmpty {
+             var updated = sizes
+             for (kind, bytes) in kindBytes { updated[kind] = bytes }
 diff --git a/App/Sources/Shell/RootView.swift b/App/Sources/Shell/RootView.swift
 index 410793e..856fd40 100644
 --- a/App/Sources/Shell/RootView.swift
@@ -524,7 +563,7 @@ index 16b7c9a..12c10a7 100644
      }
  }
 diff --git a/Lily.xcodeproj/project.pbxproj b/Lily.xcodeproj/project.pbxproj
-index 68e5b16..93cb8ea 100644
+index 68e5b16..ac9f263 100644
 --- a/Lily.xcodeproj/project.pbxproj
 +++ b/Lily.xcodeproj/project.pbxproj
 @@ -283,7 +283,7 @@
@@ -532,7 +571,7 @@ index 68e5b16..93cb8ea 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
  				ENABLE_TESTABILITY = YES;
@@ -541,7 +580,7 @@ index 68e5b16..93cb8ea 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				ENABLE_NS_ASSERTIONS = NO;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;

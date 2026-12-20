@@ -15,3 +15,5 @@ Build 3: explicit pointer and tuple types in stereo resampling avoid Xcode 26.6 
 Build 4: capture the pending Automix hop offset explicitly before local shadowing; no meter calculation changes.
 
 Build 5: keep model download progress in a checked Sendable reference containing the original mutex, compatible with Swift 6.2 task-group capture.
+
+Build 6: avoid the compiler-generated Int64 actor reabstraction crash by collecting audio and other cache sizes in one structured task group. Retains parallel cache measurement and release optimizations; YTMKit tree unchanged from Build 5.
