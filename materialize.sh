@@ -19,5 +19,5 @@ git -C "$dest" apply --check "$root/sdk26.patch"
 git -C "$dest" apply "$root/sdk26.patch"
 git -C "$dest" add -A Packages/YTMKit
 coretree="$(git -C "$dest" write-tree)"
-test "$(git -C "$dest" rev-parse "$coretree:Packages/YTMKit")" = dadbdb4b9185373b65fe09005dd6bb69f2f9e031
-echo "SDK26 compatibility tree verified: dadbdb4b9185373b65fe09005dd6bb69f2f9e031"
+test "$(git -C "$dest" rev-parse "$coretree:Packages/YTMKit")" = 2307dce9039f5ac4a6379f50b9ce441542b706e9
+echo "SDK26 compatibility tree verified: 2307dce9039f5ac4a6379f50b9ce441542b706e9"

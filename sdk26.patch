@@ -524,7 +524,7 @@ index 16b7c9a..12c10a7 100644
      }
  }
 diff --git a/Lily.xcodeproj/project.pbxproj b/Lily.xcodeproj/project.pbxproj
-index 68e5b16..a5eecbe 100644
+index 68e5b16..69b7afe 100644
 --- a/Lily.xcodeproj/project.pbxproj
 +++ b/Lily.xcodeproj/project.pbxproj
 @@ -283,7 +283,7 @@
@@ -532,7 +532,7 @@ index 68e5b16..a5eecbe 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 2;
++				CURRENT_PROJECT_VERSION = 3;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
  				ENABLE_TESTABILITY = YES;
@@ -541,7 +541,7 @@ index 68e5b16..a5eecbe 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 2;
++				CURRENT_PROJECT_VERSION = 3;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				ENABLE_NS_ASSERTIONS = NO;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -616,6 +616,26 @@ index 8aedb44..282077c 100644
 +        if #available(iOS 27, macOS 27, *) { return node.withAUAudioUnit { copy $0 } }
 +        #endif
 +        return node.auAudioUnit
+     }
+ }
+diff --git a/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift b/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
+index afc64a7..15695f7 100644
+--- a/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
++++ b/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
+@@ -238,7 +238,14 @@ final class StereoResampler {
+         buffers[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: bytes, mData: UnsafeMutableRawPointer(mutating: current.channels.right))
+         count.pointee = UInt32(taken)
+         let leftOver = current.count - taken
+-        input = leftOver > 0 ? ((current.channels.left + taken, current.channels.right + taken), leftOver) : nil
++        if leftOver > 0 {
++            let nextLeft: UnsafePointer<Float> = current.channels.left.advanced(by: taken)
++            let nextRight: UnsafePointer<Float> = current.channels.right.advanced(by: taken)
++            let remaining: Crossfade.Channels = (left: nextLeft, right: nextRight)
++            input = (channels: remaining, count: leftOver)
++        } else {
++            input = nil
++        }
+         return noErr
      }
  }
 diff --git a/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift b/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift

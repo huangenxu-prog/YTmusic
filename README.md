@@ -9,3 +9,5 @@ The CI builds from the reconstructed project using Xcode 26.6. No automatic rele
 Upstream: https://github.com/Visxoz/Lily-ios/tree/9eda5d9d75fda2a9a1d7b9ab740f230d6b52f4aa
 
 Build 2: remove fold/dual-screen layout; use the original legacy audio-session and audio-graph paths when compiling with SDK 26. Requires device regression testing.
+
+Build 3: explicit pointer and tuple types in stereo resampling avoid Xcode 26.6 type-checker diagnostic failure; the sample counts and pointer offsets are unchanged.
