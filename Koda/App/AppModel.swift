@@ -2,6 +2,9 @@ import KodaCore
 import MediaPlayer
 import SwiftUI
 
+// All views keep their existing Player interface; YTMKit owns playback.
+typealias Player = KodaCore.LilyPlayer
+
 /// The app's long-lived objects, shared through the environment.
 @MainActor
 @Observable

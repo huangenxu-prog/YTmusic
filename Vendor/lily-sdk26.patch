@@ -1,0 +1,228 @@
+diff --git a/Packages/YTMKit/Package.swift b/Packages/YTMKit/Package.swift
+index 57b91a2..a94f975 100644
+--- a/Packages/YTMKit/Package.swift
++++ b/Packages/YTMKit/Package.swift
+@@ -1,4 +1,4 @@
+-// swift-tools-version: 6.4
++// swift-tools-version: 6.2
+ import PackageDescription
+ 
+ let strict: [SwiftSetting] = [
+@@ -8,7 +8,7 @@ let strict: [SwiftSetting] = [
+ let package = Package(
+     name: "YTMKit",
+     defaultLocalization: "en",
+-    platforms: [.iOS("26.0"), .macOS("27.0")],
++    platforms: [.iOS("26.0"), .macOS("26.0")],
+     products: [
+         .library(name: "YTMCore", targets: ["YTMCore"]),
+         .library(name: "YTMAudio", targets: ["YTMAudio"]),
+diff --git a/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift b/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift
+index 8aedb44..282077c 100644
+--- a/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift
++++ b/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift
+@@ -73,24 +73,25 @@ final class AudioGraph {
+     /// iOS 26 has only the raising form. It is safe with what arrives here, standard float stereo at a positive rate,
+     /// but raises if anything other than a mixer input changes while the engine runs.
+     private func connect(_ node: AVAudioNode, to next: AVAudioNode, format: AVAudioFormat?) -> Bool {
+-        guard #available(iOS 27, *) else {
+-            // After a device change the engine may already have been restarted; the seek that follows starts it again.
+-            if engine.isRunning, !(next is AVAudioMixerNode) { engine.stop() }
+-            engine.connect(node, to: next, fromBus: 0, toBus: 0, format: format)
+-            return true
++        #if compiler(>=6.4)
++        if #available(iOS 27, *) {
++            return (try? engine.connectNode(node, to: next, fromBus: 0, toBus: 0, format: format)) != nil
+         }
+-        return (try? engine.connectNode(node, to: next, fromBus: 0, toBus: 0, format: format)) != nil
++        #endif
++        if engine.isRunning, !(next is AVAudioMixerNode) { engine.stop() }
++        engine.connect(node, to: next, fromBus: 0, toBus: 0, format: format)
++        return true
+     }
+ 
+     /// False if the player refused. On iOS 26, play() raises unless the player is connected and the engine running;
+     /// the engine can stop between `start` and here when the system takes the output.
+     func play() -> Bool {
+-        guard #available(iOS 27, *) else {
+-            guard engine.isRunning else { return false }
+-            player.play()
+-            return true
+-        }
+-        return (try? player.playAudio()) != nil
++        #if compiler(>=6.4)
++        if #available(iOS 27, *) { return (try? player.playAudio()) != nil }
++        #endif
++        guard engine.isRunning else { return false }
++        player.play()
++        return true
+     }
+ 
+     func start() -> Bool {
+@@ -267,7 +268,9 @@ final class AudioGraph {
+     }
+ 
+     private static func audioUnit(of node: AVAudioUnit) -> AUAudioUnit {
+-        guard #available(iOS 27, macOS 27, *) else { return node.auAudioUnit }
+-        return node.withAUAudioUnit { copy $0 }
++        #if compiler(>=6.4)
++        if #available(iOS 27, macOS 27, *) { return node.withAUAudioUnit { copy $0 } }
++        #endif
++        return node.auAudioUnit
+     }
+ }
+diff --git a/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift b/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift
+index 4257eb3..e9cd0a3 100644
+--- a/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift
++++ b/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift
+@@ -284,17 +284,18 @@ enum Automix {
+         mutating func add(mono: UnsafePointer<Float>, count: Int) {
+             guard count > 0 else { return }
+             let hop = self.hop
+-            if inHop + count < hop {
++            let pendingOffset = self.inHop
++            if pendingOffset + count < hop {
+                 pending.withUnsafeMutableBufferPointer { dst in
+                     guard let base = dst.baseAddress else { return }
+-                    (base + inHop).update(from: mono, count: count)
++                    (base + pendingOffset).update(from: mono, count: count)
+                 }
+-                inHop += count
++                self.inHop += count
+                 frames += count
+                 return
+             }
+             let maxBatchHops = max(Self.maxBatchSamples / hop, 1)
+-            let batchCap = min(maxBatchHops, (inHop + count) / hop) * hop
++            let batchCap = min(maxBatchHops, (pendingOffset + count) / hop) * hop
+             if scratch.count < batchCap {
+                 scratch = [Float](repeating: 0, count: batchCap)
+             }
+diff --git a/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift b/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
+index afc64a7..15695f7 100644
+--- a/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
++++ b/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
+@@ -238,7 +238,14 @@ final class StereoResampler {
+         buffers[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: bytes, mData: UnsafeMutableRawPointer(mutating: current.channels.right))
+         count.pointee = UInt32(taken)
+         let leftOver = current.count - taken
+-        input = leftOver > 0 ? ((current.channels.left + taken, current.channels.right + taken), leftOver) : nil
++        if leftOver > 0 {
++            let nextLeft: UnsafePointer<Float> = current.channels.left.advanced(by: taken)
++            let nextRight: UnsafePointer<Float> = current.channels.right.advanced(by: taken)
++            let remaining: Crossfade.Channels = (left: nextLeft, right: nextRight)
++            input = (channels: remaining, count: leftOver)
++        } else {
++            input = nil
++        }
+         return noErr
+     }
+ }
+diff --git a/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift b/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift
+index 1df9ab3..0bcacf6 100644
+--- a/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift
++++ b/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift
+@@ -134,6 +134,14 @@ public struct AutomixModels: Equatable, Sendable {
+         try? files.removeItem(at: trash)
+     }
+ 
++    // Reference container keeps the mutex shared across concurrent downloads on Swift 6.2.
++    private final class PartProgress: Sendable {
++        let bytes: Mutex<[Int64]>
++        init(count: Int) {
++            bytes = Mutex(Array(repeating: Int64(0), count: count))
++        }
++    }
++
+     typealias PartFetcher = @Sendable (
+         _ name: String, _ file: URL, _ size: Int64, _ progress: @escaping @Sendable (Int64) -> Void
+     ) async throws -> Void
+@@ -157,7 +165,7 @@ public struct AutomixModels: Equatable, Sendable {
+         let files = FileManager.default
+         let models = current.missing
+         let total = current.downloadBytes
+-        let partBytes = Mutex(Array(repeating: Int64(0), count: models.reduce(0) { $0 + $1.parts.count }))
++        let partProgress = PartProgress(count: models.reduce(0) { $0 + $1.parts.count })
+ 
+         var pendingCompile: Task<Void, any Error>?
+         var slotOffset = 0
+@@ -188,7 +196,7 @@ public struct AutomixModels: Equatable, Sendable {
+                             try Task.checkCancellation()
+                             try await fetch(target.name, target.file, target.part.size) { written in
+                                 let clamped = min(written, target.part.size)
+-                                let sum = partBytes.withLock { bytes -> Int64 in
++                                let sum = partProgress.bytes.withLock { bytes -> Int64 in
+                                     if clamped > bytes[target.slot] { bytes[target.slot] = clamped }
+                                     return bytes.reduce(0, +)
+                                 }
+@@ -196,7 +204,7 @@ public struct AutomixModels: Equatable, Sendable {
+                             }
+                             try Task.checkCancellation()
+                             try verifyPart(target.file, target.part.size, target.part.sha256)
+-                            let sum = partBytes.withLock { bytes -> Int64 in
++                            let sum = partProgress.bytes.withLock { bytes -> Int64 in
+                                 bytes[target.slot] = target.part.size
+                                 return bytes.reduce(0, +)
+                             }
+diff --git a/Packages/YTMKit/Sources/YTMCore/Networking/GoogleAuth.swift b/Packages/YTMKit/Sources/YTMCore/Networking/GoogleAuth.swift
+index ac942c3..8a1b3ce 100644
+--- a/Packages/YTMKit/Sources/YTMCore/Networking/GoogleAuth.swift
++++ b/Packages/YTMKit/Sources/YTMCore/Networking/GoogleAuth.swift
+@@ -82,6 +82,9 @@ public actor GoogleAuth {
+         self.init(persists: true)
+     }
+ 
++    /// A host app owns its own authorized account storage; keep the adapter session in memory.
++    public static func transient() -> GoogleAuth { GoogleAuth(persists: false) }
++
+     init(persists: Bool, persistDelay: Duration = .seconds(2), saveSessions: (@Sendable (Data) -> Bool)? = nil) {
+         self.persists = persists
+         self.persistDelay = persistDelay
+diff --git a/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift b/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
+index 16866d8..52ce86b 100644
+--- a/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
++++ b/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
+@@ -36,7 +36,9 @@ import UIKit
+     private static let settleTime = Duration.milliseconds(1500)
+     /// iOS's refusals of a session asked for from the background
+     private nonisolated static let backgroundRefusals: [AVAudioSession.ErrorCode] = [.cannotInterruptOthers, .cannotStartPlaying]
++    #if compiler(>=6.4)
+     private var observers: [NotificationCenter.ObservationToken] = []
++    #endif
+     /// The media services reset and route changes have no typed messages, so they are observed by name.
+     private var resetObserver: (any NSObjectProtocol)?
+     private var routeObserver: (any NSObjectProtocol)?
+@@ -51,7 +53,10 @@ import UIKit
+     init(player: PlayerController) {
+         let session = AVAudioSession.sharedInstance()
+         let center = NotificationCenter.default
++        #if compiler(>=6.4)
++        var modernObservers = false
+         if #available(iOS 27, *) {
++            modernObservers = true
+             observers = [
+                 center.addObserver(of: session, for: .didBecomeInactive) { [weak self, weak player] message in
+                     guard let self else { return }
+@@ -66,7 +71,11 @@ import UIKit
+                     resume(player, recommended: message.recommendation == .shouldResume)
+                 },
+             ]
+-        } else {
++        }
++        #else
++        let modernObservers = false
++        #endif
++        if !modernObservers {
+             interruptionObserver = center.addObserver(
+                 forName: AVAudioSession.interruptionNotification, object: session, queue: .main
+             ) { [weak self, weak player] notification in
+@@ -136,7 +145,9 @@ import UIKit
+         settling?.cancel()
+         activating?.cancel()
+         endBackgroundTime()
++        #if compiler(>=6.4)
+         for observer in observers { NotificationCenter.default.removeObserver(observer) }
++        #endif
+         for observer in [resetObserver, routeObserver, foregroundObserver, interruptionObserver].compactMap(\.self) {
+             NotificationCenter.default.removeObserver(observer)
+         }

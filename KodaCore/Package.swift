@@ -8,10 +8,16 @@ let package = Package(
         .library(name: "KodaCore", targets: ["KodaCore"]),
     ],
     dependencies: [
+        .package(path: "../Vendor/YTMKit"),
         .package(url: "https://github.com/alexeichhorn/YouTubeKit.git", exact: "0.4.12"),
     ],
     targets: [
-        .target(name: "KodaCore", dependencies: [.product(name: "YouTubeKit", package: "YouTubeKit")]),
+        .target(name: "KodaCore", dependencies: [
+            .product(name: "YouTubeKit", package: "YouTubeKit"),
+            .product(name: "YTMCore", package: "YTMKit"),
+            .product(name: "YTMAudio", package: "YTMKit"),
+            .product(name: "YTMPlayback", package: "YTMKit"),
+        ]),
         .testTarget(
             name: "KodaCoreTests",
             dependencies: ["KodaCore"],

@@ -313,6 +313,7 @@ extension AppModel {
         accountWork = Task { @MainActor in
             await previous?.value
             await work()
+            await self.player.accountChanged()
         }
     }
 
@@ -321,7 +322,9 @@ extension AppModel {
         let previous = accountWork
         let task = Task { @MainActor in
             await previous?.value
-            return try await work()
+            let result = try await work()
+            await self.player.accountChanged()
+            return result
         }
         accountWork = Task { _ = try? await task.value }
         return try await task.value

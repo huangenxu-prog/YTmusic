@@ -9,3 +9,5 @@ build/
 
 # Scratch work: drafts, artwork, probes. Never committed.
 .scratchpad/
+
+/Vendor/YTMKit/
