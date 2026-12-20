@@ -524,7 +524,7 @@ index 16b7c9a..12c10a7 100644
      }
  }
 diff --git a/Lily.xcodeproj/project.pbxproj b/Lily.xcodeproj/project.pbxproj
-index 68e5b16..69b7afe 100644
+index 68e5b16..4c7cd04 100644
 --- a/Lily.xcodeproj/project.pbxproj
 +++ b/Lily.xcodeproj/project.pbxproj
 @@ -283,7 +283,7 @@
@@ -532,7 +532,7 @@ index 68e5b16..69b7afe 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 3;
++				CURRENT_PROJECT_VERSION = 4;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
  				ENABLE_TESTABILITY = YES;
@@ -541,7 +541,7 @@ index 68e5b16..69b7afe 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 3;
++				CURRENT_PROJECT_VERSION = 4;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				ENABLE_NS_ASSERTIONS = NO;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -618,6 +618,33 @@ index 8aedb44..282077c 100644
 +        return node.auAudioUnit
      }
  }
+diff --git a/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift b/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift
+index 4257eb3..e9cd0a3 100644
+--- a/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift
++++ b/Packages/YTMKit/Sources/YTMAudio/Engine/Automix.swift
+@@ -284,17 +284,18 @@ enum Automix {
+         mutating func add(mono: UnsafePointer<Float>, count: Int) {
+             guard count > 0 else { return }
+             let hop = self.hop
+-            if inHop + count < hop {
++            let pendingOffset = self.inHop
++            if pendingOffset + count < hop {
+                 pending.withUnsafeMutableBufferPointer { dst in
+                     guard let base = dst.baseAddress else { return }
+-                    (base + inHop).update(from: mono, count: count)
++                    (base + pendingOffset).update(from: mono, count: count)
+                 }
+-                inHop += count
++                self.inHop += count
+                 frames += count
+                 return
+             }
+             let maxBatchHops = max(Self.maxBatchSamples / hop, 1)
+-            let batchCap = min(maxBatchHops, (inHop + count) / hop) * hop
++            let batchCap = min(maxBatchHops, (pendingOffset + count) / hop) * hop
+             if scratch.count < batchCap {
+                 scratch = [Float](repeating: 0, count: batchCap)
+             }
 diff --git a/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift b/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
 index afc64a7..15695f7 100644
 --- a/Packages/YTMKit/Sources/YTMAudio/Engine/Resampler.swift
