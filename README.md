@@ -13,3 +13,5 @@ Build 2: remove fold/dual-screen layout; use the original legacy audio-session a
 Build 3: explicit pointer and tuple types in stereo resampling avoid Xcode 26.6 type-checker diagnostic failure; the sample counts and pointer offsets are unchanged.
 
 Build 4: capture the pending Automix hop offset explicitly before local shadowing; no meter calculation changes.
+
+Build 5: keep model download progress in a checked Sendable reference containing the original mutex, compatible with Swift 6.2 task-group capture.

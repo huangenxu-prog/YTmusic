@@ -524,7 +524,7 @@ index 16b7c9a..12c10a7 100644
      }
  }
 diff --git a/Lily.xcodeproj/project.pbxproj b/Lily.xcodeproj/project.pbxproj
-index 68e5b16..4c7cd04 100644
+index 68e5b16..93cb8ea 100644
 --- a/Lily.xcodeproj/project.pbxproj
 +++ b/Lily.xcodeproj/project.pbxproj
 @@ -283,7 +283,7 @@
@@ -532,7 +532,7 @@ index 68e5b16..4c7cd04 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 4;
++				CURRENT_PROJECT_VERSION = 5;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
  				ENABLE_TESTABILITY = YES;
@@ -541,7 +541,7 @@ index 68e5b16..4c7cd04 100644
  				CLANG_ENABLE_OBJC_ARC = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 4;
++				CURRENT_PROJECT_VERSION = 5;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				ENABLE_NS_ASSERTIONS = NO;
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -665,6 +665,52 @@ index afc64a7..15695f7 100644
          return noErr
      }
  }
+diff --git a/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift b/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift
+index 1df9ab3..0bcacf6 100644
+--- a/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift
++++ b/Packages/YTMKit/Sources/YTMCore/Networking/AutomixModels.swift
+@@ -134,6 +134,14 @@ public struct AutomixModels: Equatable, Sendable {
+         try? files.removeItem(at: trash)
+     }
+ 
++    // Reference container keeps the mutex shared across concurrent downloads on Swift 6.2.
++    private final class PartProgress: Sendable {
++        let bytes: Mutex<[Int64]>
++        init(count: Int) {
++            bytes = Mutex(Array(repeating: Int64(0), count: count))
++        }
++    }
++
+     typealias PartFetcher = @Sendable (
+         _ name: String, _ file: URL, _ size: Int64, _ progress: @escaping @Sendable (Int64) -> Void
+     ) async throws -> Void
+@@ -157,7 +165,7 @@ public struct AutomixModels: Equatable, Sendable {
+         let files = FileManager.default
+         let models = current.missing
+         let total = current.downloadBytes
+-        let partBytes = Mutex(Array(repeating: Int64(0), count: models.reduce(0) { $0 + $1.parts.count }))
++        let partProgress = PartProgress(count: models.reduce(0) { $0 + $1.parts.count })
+ 
+         var pendingCompile: Task<Void, any Error>?
+         var slotOffset = 0
+@@ -188,7 +196,7 @@ public struct AutomixModels: Equatable, Sendable {
+                             try Task.checkCancellation()
+                             try await fetch(target.name, target.file, target.part.size) { written in
+                                 let clamped = min(written, target.part.size)
+-                                let sum = partBytes.withLock { bytes -> Int64 in
++                                let sum = partProgress.bytes.withLock { bytes -> Int64 in
+                                     if clamped > bytes[target.slot] { bytes[target.slot] = clamped }
+                                     return bytes.reduce(0, +)
+                                 }
+@@ -196,7 +204,7 @@ public struct AutomixModels: Equatable, Sendable {
+                             }
+                             try Task.checkCancellation()
+                             try verifyPart(target.file, target.part.size, target.part.sha256)
+-                            let sum = partBytes.withLock { bytes -> Int64 in
++                            let sum = partProgress.bytes.withLock { bytes -> Int64 in
+                                 bytes[target.slot] = target.part.size
+                                 return bytes.reduce(0, +)
+                             }
 diff --git a/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift b/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
 index 16866d8..52ce86b 100644
 --- a/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
