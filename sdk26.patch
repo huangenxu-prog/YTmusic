@@ -1,0 +1,688 @@
+diff --git a/App/Sources/AppModel.swift b/App/Sources/AppModel.swift
+index d6cde4a..c58b5cc 100644
+--- a/App/Sources/AppModel.swift
++++ b/App/Sources/AppModel.swift
+@@ -49,7 +49,6 @@ final class AppModel {
+     /// Replay Story is covering the tabs, so their clocks rest behind it
+     var storyShown = false
+     /// iPhone Duo, which Settings offers fold to scrub on.
+-    var hasHinge = false
+     /// A sheet opened from Now Playing, shown over it so its open panel stays
+     var nowPlayingSheet: AppSheet?
+     /// The lyric card being made from Now Playing, shown over it likewise
+diff --git a/App/Sources/Components/Fold.swift b/App/Sources/Components/Fold.swift
+index ff730b0..053c23f 100644
+--- a/App/Sources/Components/Fold.swift
++++ b/App/Sources/Components/Fold.swift
+@@ -1,18 +1,6 @@
+ import SwiftUI
+ 
++/// Retains ordinary iPad sizing only.
+ enum Fold {
+-    /// A regular width wider than tall, as iPhone Duo's inner display or a landscape iPad on iOS 27.1+, where the halves
+-    /// sit side by side. Not upright, where each half would be too short, older iPads just get the phone layouts.
+-    static func isSplit(_ sizeClass: UserInterfaceSizeClass?, isWide: Bool) -> Bool {
+-        guard #available(iOS 27.1, *) else { return false }
+-        return sizeClass == .regular && isWide
+-    }
+-
+-    /// iPhone Duo half open and stood like a laptop, taller than wide, the top half upright and the bottom flat
+-    nonisolated static func isStood(_ proxy: GeometryProxy) -> Bool {
+-        guard #available(iOS 27.1, *), proxy.size.height > proxy.size.width else { return false }
+-        return proxy.reservedRegions(kind: .division).contains { $0.isActive && $0.frame.width > $0.frame.height }
+-    }
+-
+     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
+ }
+diff --git a/App/Sources/Components/Skeleton.swift b/App/Sources/Components/Skeleton.swift
+index e8b629c..9acad80 100644
+--- a/App/Sources/Components/Skeleton.swift
++++ b/App/Sources/Components/Skeleton.swift
+@@ -65,44 +65,15 @@ struct PageSkeleton: View {
+     let route: Route
+ 
+     @Environment(AppModel.self) private var app
+-    @Environment(\.horizontalSizeClass) private var sizeClass
+     @State private var isWide = false
+     /// Home listed chips before this showed; ones its page brings would pop in at full strength as this fades out.
+     @State private var holdsChips = false
+ 
+     var body: some View {
+-        ZStack {
+-            if #available(iOS 27.1, *), isSplit {
+-                // `PageContent`'s halves, the header where it puts it in its own, the tracks beside it
+-                ArrangementView {
+-                    VStack(alignment: .leading, spacing: 0) {
+-                        HeaderBones(art: true, wide: isWide)
+-                    }
+-                    .frame(maxHeight: .infinity, alignment: Fold.isPad ? .center : .bottom)
+-                } secondary: {
+-                    VStack(alignment: .leading, spacing: 0) {
+-                        tracks
+-                    }
+-                    .frame(maxHeight: .infinity, alignment: .top)
+-                    .clipped()
+-                }
+-                .arrangementViewStyle(.split)
+-                .skeleton()
+-            } else {
+-                column
+-            }
+-        }
++        column
+         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isWide = $0 }
+     }
+ 
+-    /// Albums' and playlists', whose header has art, the real page puts beside its tracks.
+-    private var isSplit: Bool {
+-        switch route {
+-        case .album, .playlist, .podcast: Fold.isSplit(sizeClass, isWide: isWide)
+-        default: false
+-        }
+-    }
+-
+     @ViewBuilder private var tracks: some View {
+         // Its space only.
+         TrackColumns()
+diff --git a/App/Sources/Library/ReplayStory.swift b/App/Sources/Library/ReplayStory.swift
+index 980c205..92fdfa9 100644
+--- a/App/Sources/Library/ReplayStory.swift
++++ b/App/Sources/Library/ReplayStory.swift
+@@ -51,18 +51,15 @@ struct ReplayStory: View {
+     @State private var page = 0
+     /// Held above the Duo split branch so folding or unfolding never replays slide entrances
+     @State private var revealedPage: Int?
+-    @State private var isWide: Bool
+     @State private var compactHeight = false
+     @State private var gesture = GestureBox()
+ 
+     init(launch: Launch) {
+-        let windowSize = UIApplication.shared.activeWindow?.bounds.size ?? .zero
+         story = launch.story
+         artworkTiers = launch.artworkTiers
+         paletteCache = launch.paletteCache
+         fallbackAccent = launch.fallbackAccent
+         _session = State(initialValue: StorySessionState(initialSlide: launch.initialSlide))
+-        _isWide = State(initialValue: windowSize.width > windowSize.height)
+     }
+ 
+     var body: some View {
+@@ -71,24 +68,11 @@ struct ReplayStory: View {
+         let activeSlide = slides[safePage]
+         let palette = paletteCache.palette(for: activeSlide, story: story, fallbackAccent: fallbackAccent)
+         let chromeScheme: ColorScheme = palette.isLightChrome ? .light : .dark
+-        let isSplit = app.hasHinge && Fold.isSplit(sizeClass, isWide: isWide)
+-        let column = slideColumn(slides: slides, safePage: safePage, activeSlide: activeSlide, palette: palette, isSplit: isSplit)
++        let column = slideColumn(slides: slides, safePage: safePage, activeSlide: activeSlide, palette: palette, isSplit: false)
+ 
+         ZStack {
+             StoryBackdrop(palette: palette, showTexture: activeSlide != .cover)
+-            // Not a Group, so folding iPhone Duo never restarts playback or prefetch tasks above
+-            ZStack {
+-                if #available(iOS 27.1, *), isSplit {
+-                    ArrangementView {
+-                        column
+-                    } secondary: {
+-                        StoryFoldEcho(url: Self.featuredArtwork(for: activeSlide, in: story), palette: palette)
+-                    }
+-                    .arrangementViewStyle(.split)
+-                } else {
+-                    column
+-                }
+-            }
++            column
+             .frame(maxWidth: .infinity, maxHeight: .infinity)
+             .modifier(DismissDrag(box: gesture))
+         }
+@@ -126,7 +110,6 @@ struct ReplayStory: View {
+                 AccessibilityNotification.ScreenChanged(nil).post()
+             }
+         }
+-        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { if app.hasHinge { isWide = $0 } }
+         // Siri or an account switch moves the app on behind the cover
+         .onChange(of: app.tab) { dismiss() }
+         .onChange(of: app.accountGeneration) { dismiss() }
+diff --git a/App/Sources/NowPlaying/Controls/FoldToScrub.swift b/App/Sources/NowPlaying/Controls/FoldToScrub.swift
+deleted file mode 100644
+index 6a011f3..0000000
+--- a/App/Sources/NowPlaying/Controls/FoldToScrub.swift
++++ /dev/null
+@@ -1,64 +0,0 @@
+-import SwiftUI
+-import YTMPlayback
+-
+-/// Folding the half-open phone seeks (`FoldScrub`), with a tick for each seek. Only held like a book: stood like a
+-/// laptop, the phone rests on a desk.
+-struct FoldToScrub: ViewModifier {
+-    let isSideBySide: Bool
+-
+-    @Environment(AppModel.self) private var app
+-    @State private var scrub = FoldScrub()
+-    @State private var settling: Task<Void, Never>?
+-    @State private var seeks = 0
+-
+-    /// Read here rather than by Now Playing, so a change to any setting re-runs only this.
+-    private var isEnabled: Bool {
+-        app.foldToScrub && isSideBySide
+-    }
+-
+-    func body(content: Content) -> some View {
+-        if #available(iOS 27.1, *) {
+-            content
+-                .onHingeChange(isEnabled: isEnabled) { _, new in reading(new.hinge) }
+-                .haptic(.selection, trigger: seeks)
+-                .onChange(of: isEnabled) {
+-                    settling?.cancel()
+-                    scrub = FoldScrub()
+-                }
+-                // So closing Now Playing mid-turn doesn't seek once it has gone.
+-                .onDisappear { settling?.cancel() }
+-        } else {
+-            content
+-        }
+-    }
+-
+-    @available(iOS 27.1, *)
+-    private func reading(_ hinge: DeviceHinge?) {
+-        let angle = hinge.flatMap { $0.status == .partiallyOpen ? $0.angle.degrees : nil }
+-        // A wobble leaves the wait for the hinge to rest running.
+-        guard scrub.hinge(angle: angle, at: ProcessInfo.processInfo.systemUptime) else { return }
+-        settling?.cancel()
+-        settling = Task {
+-            try? await Task.sleep(for: .seconds(FoldScrub.seekAfter))
+-            guard !Task.isCancelled, let seconds = scrub.settle(at: ProcessInfo.processInfo.systemUptime) else { return }
+-            // Seeking keeps itself within the song.
+-            app.player.seek(to: app.player.currentTime + seconds)
+-            seeks += 1
+-        }
+-    }
+-}
+-
+-/// Notes a hinge, so Settings offers fold to scrub only on a phone that folds.
+-struct HingeCheck: ViewModifier {
+-    @Environment(AppModel.self) private var app
+-
+-    func body(content: Content) -> some View {
+-        if #available(iOS 27.1, *) {
+-            content.onHingeChange(isEnabled: !app.hasHinge) { _, new in
+-                if new.hinge != nil { app.hasHinge = true }
+-            }
+-        } else {
+-            content
+-        }
+-    }
+-}
+diff --git a/App/Sources/NowPlaying/MotionArtworkView.swift b/App/Sources/NowPlaying/MotionArtworkView.swift
+index 769747f..4537f34 100644
+--- a/App/Sources/NowPlaying/MotionArtworkView.swift
++++ b/App/Sources/NowPlaying/MotionArtworkView.swift
+@@ -143,7 +143,9 @@ struct LoopingVideo: UIViewRepresentable {
+             player.isMuted = true
+             player.allowsExternalPlayback = false
+             player.preventsDisplaySleepDuringVideoPlayback = false
++            #if compiler(>=6.4)
+             if #available(iOS 27, *) { player.setDisconnectedFromSystemAudio(true) }
++            #endif
+             looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+             guard let layer = layer as? AVPlayerLayer else { return }
+             layer.videoGravity = .resizeAspectFill
+diff --git a/App/Sources/NowPlaying/NowPlayingScreen.swift b/App/Sources/NowPlaying/NowPlayingScreen.swift
+index 87dbc6c..4a61579 100644
+--- a/App/Sources/NowPlaying/NowPlayingScreen.swift
++++ b/App/Sources/NowPlaying/NowPlayingScreen.swift
+@@ -11,17 +11,6 @@ struct NowPlayingScreen: View {
+         case artwork, panel
+     }
+ 
+-    private enum Layout {
+-        case pager, sideBySide, stand
+-    }
+-
+-    private nonisolated struct Shape: Equatable {
+-        var isWide = false
+-        var isStood = false
+-        /// Until measured, a regular width may yet turn out side by side or stood.
+-        var measured = false
+-    }
+-
+     private nonisolated struct PagerScroll: Equatable {
+         var paging = false
+         var artworkGone = false
+@@ -33,37 +22,21 @@ struct NowPlayingScreen: View {
+     @Environment(\.isBackgrounded) private var isBackgrounded
+     @State private var page: Page? = .artwork
+     @State private var tab = PanelTab.upNext
+-    @State private var shape = Shape()
++    @State private var measured = false
+     /// Off the artwork page, and when the artwork page has wholly scrolled away so its clocks rest
+     @State private var pagerScroll = PagerScroll()
+ 
+     var body: some View {
+         VStack(spacing: 0) {
+             if let track = app.player.current {
+-                if #available(iOS 27.1, *), layout == .stand {
+-                    stand(track)
+-                } else if #available(iOS 27.1, *), layout == .sideBySide {
+-                    NowPlayingTopBar(track: track, open: select)
+-                    sideBySide(track)
+-                } else {
+-                    NowPlayingTopBar(track: track, overClip: tallMotionShown, open: show)
+-                    pager(track)
+-                }
++                NowPlayingTopBar(track: track, overClip: tallMotionShown, open: show)
++                pager(track)
+             }
+         }
+         .padding(.bottom, 8)
+         // Nothing here is typed into, and a search left behind would still hold the keyboard's room
+         .ignoresSafeArea(.keyboard, edges: .bottom)
+-        .onGeometryChange(for: Shape.self) { proxy in
+-            Shape(isWide: proxy.size.width > proxy.size.height, isStood: Fold.isStood(proxy), measured: true)
+-        } action: { shape = $0 }
+-        // Each layout starts at the artwork, stood a tab left on lyrics would open them
+-        .onChange(of: layout) {
+-            page = .artwork
+-            // A pager gone mid-swipe never says it stopped.
+-            pagerScroll = PagerScroll()
+-            if $1 == .stand { tab = .upNext }
+-        }
++        .onGeometryChange(for: Bool.self) { $0.size.width > 0 } action: { measured = $0 }
+         // The clip is dark or bright whatever the look, so the bar and status bar over it are light, as in Apple Music.
+         .modifier(NowPlayingScheme(overClip: tallMotionShown))
+         .background {
+@@ -79,7 +52,7 @@ struct NowPlayingScreen: View {
+             .animation(MotionArtworkView.fade, value: tallClip?.id)
+         }
+         // On the panel, or stood lyrics, a pull down goes back to the artwork rather than closing the screen.
+-        .interactiveDismissDisabled((page == .panel && layout != .sideBySide) || (layout == .stand && lyricsShown))
++        .interactiveDismissDisabled(page == .panel)
+         // Apart so opening or closing a sheet never redraws Now Playing
+         .modifier(NowPlayingSheets())
+         .onAppear { app.nowPlayingShown = true }
+@@ -92,16 +65,10 @@ struct NowPlayingScreen: View {
+         .onChange(of: showsTallMotion && page == .artwork && !isBackgrounded, initial: true) { app.player.setNowPlayingVisible($1) }
+         // Here, as folding swaps lyrics views in no set order, off once locked as the screen stays up
+         .onChange(of: lyricsShown && !isBackgrounded, initial: true) { app.player.showsLyrics = $1 }
+-        .modifier(FoldToScrub(isSideBySide: layout == .sideBySide))
+-    }
+-
+-    private var layout: Layout {
+-        if Fold.isSplit(sizeClass, isWide: shape.isWide) { return .sideBySide }
+-        return sizeClass == .regular && shape.isStood ? .stand : .pager
+     }
+ 
+     private var showsTallMotion: Bool {
+-        layout == .pager && (shape.measured || sizeClass == .compact) && !reduceMotion
++        (measured || sizeClass == .compact) && !reduceMotion
+     }
+ 
+     /// The player's, from its first frame, so the screen opens laid out for it, on a regular width only once measured,
+@@ -115,7 +82,7 @@ struct NowPlayingScreen: View {
+     }
+ 
+     private var lyricsShown: Bool {
+-        tab == .lyrics && (layout != .pager || page == .panel)
++        tab == .lyrics && page == .panel
+     }
+ 
+     private func pager(_ track: Track) -> some View {
+@@ -151,57 +118,6 @@ struct NowPlayingScreen: View {
+         .scrollIndicators(.hidden)
+     }
+ 
+-    @available(iOS 27.1, *)
+-    private func sideBySide(_ track: Track) -> some View {
+-        ArrangementView {
+-            ArtworkPageView(track: track, moves: true, stillHidden: false, open: select)
+-                .equatable()
+-        } secondary: {
+-            SidePanel(tab: tab, isShown: true, select: select, close: nil)
+-        }
+-        .arrangementViewStyle(.split)
+-        .modifier(OffPage(off: isBackgrounded))
+-    }
+-
+-    /// Stood, the upright half is out of reach, so every control is on the flat one.
+-    @available(iOS 27.1, *)
+-    private func stand(_ track: Track) -> some View {
+-        ArrangementView {
+-            if lyricsShown {
+-                LyricsPanel(showsOptions: true) { standSelect(.lyrics) }
+-            } else {
+-                LargeArtwork(track: track, moves: true)
+-                    .padding(Self.padding)
+-            }
+-        } secondary: {
+-            // Never on lyrics, even for the frame before a change of layout resets the tab.
+-            if page == .panel, tab != .lyrics {
+-                panelPage(track, select: standSelect)
+-            } else {
+-                VStack(spacing: 0) {
+-                    NowPlayingTopBar(track: track, open: standSelect)
+-                    Spacer(minLength: 0)
+-                    NowPlayingControls(track: track, open: standSelect)
+-                }
+-            }
+-        }
+-        .arrangementViewStyle(.split)
+-        .modifier(OffPage(off: isBackgrounded))
+-    }
+-
+-    /// Lyrics swap in for the artwork above and back again, the queue and Related open below
+-    private func standSelect(_ next: PanelTab) {
+-        withAnimation(Theme.normal) {
+-            if next == .lyrics {
+-                tab = lyricsShown ? .upNext : .lyrics
+-                page = .artwork
+-            } else {
+-                tab = next
+-                page = .panel
+-            }
+-        }
+-    }
+-
+     private func panelPage(_ track: Track, select: @escaping (PanelTab) -> Void) -> some View {
+         VStack(spacing: 0) {
+             CompactControls(track: track)
+@@ -211,10 +127,6 @@ struct NowPlayingScreen: View {
+         }
+     }
+ 
+-    private func select(_ next: PanelTab) {
+-        withAnimation(Theme.normal) { tab = next }
+-    }
+-
+     private func show(_ next: PanelTab) {
+         withAnimation(Theme.normal) {
+             tab = next
+diff --git a/App/Sources/Pages/PageContent.swift b/App/Sources/Pages/PageContent.swift
+index c525c14..6f46739 100644
+--- a/App/Sources/Pages/PageContent.swift
++++ b/App/Sources/Pages/PageContent.swift
+@@ -12,7 +12,6 @@ struct PageContent: View {
+     @Environment(AppModel.self) private var app
+     @Environment(\.theme) private var theme
+     @Environment(\.displayScale) private var displayScale
+-    @Environment(\.horizontalSizeClass) private var sizeClass
+     @State private var frame = Frame()
+     @State private var position = ScrollPosition(edge: .top)
+     @State private var sticky = StickyTitleState()
+@@ -92,36 +91,17 @@ struct PageContent: View {
+         let searched = activeSearch ? searchedSections : []
+         // Not a Group, so a change of layout doesn't restart the tasks below.
+         ZStack {
+-            if #available(iOS 27.1, *), let split = splitHeader {
+-                ArrangementView {
+-                    // At the foot of its half, under the thumb, or mid-height on an iPad's taller one, unless too tall to fit
+-                    ViewThatFits(in: .vertical) {
+-                        headerView(split, source: source, bannerWidth: bannerWidth)
+-                            .frame(maxHeight: .infinity, alignment: Fold.isPad ? .center : .bottom)
+-                        ScrollView { headerView(split, source: source, bannerWidth: bannerWidth) }
+-                    }
+-                    // Only the tracks beside it are searched, so the header keeps its room under a keyboard
+-                    .ignoresSafeArea(.keyboard, edges: .bottom)
+-                } secondary: {
+-                    scroller(header, source: source, bannerWidth: bannerWidth, searched: searched)
+-                }
+-                .arrangementViewStyle(.split)
+-                .background(alignment: .top) { tint(header, source: source).modifier(PastEdges()) }
+-            } else {
+-                scroller(header, source: source, bannerWidth: bannerWidth, searched: searched)
+-            }
++            scroller(header, source: source, bannerWidth: bannerWidth, searched: searched)
+         }
+         .safeAreaInset(edge: .bottom, spacing: 0) { SelectionBar(page: page, route: route, model: model, selection: selection) }
+         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isWide = $0 }
+-        // The scroll view is a new one, at the top, either side of the change.
+-        .onChange(of: splitHeader == nil) { sticky.shown = false }
+         .background { theme.panel.modifier(PastEdges()).ignoresSafeArea() }
+         .navigationTitle(page.header?.title ?? "")
+         .toolbarTitleDisplayMode(.inline)
+         .toolbar {
+             if let header = page.header {
+                 ToolbarItem(placement: .principal) {
+-                    StickyTitle(title: header.title, canPlay: canPlay, isSplit: splitHeader != nil, state: sticky) {
++                    StickyTitle(title: header.title, canPlay: canPlay, isSplit: false, state: sticky) {
+                         app.perform(.play, on: page, from: model)
+                     }
+                 }
+@@ -170,12 +150,6 @@ struct PageContent: View {
+         .modifier(UploadDialog(model: model))
+     }
+ 
+-    /// An album's or playlist's header, beside its tracks rather than over them.
+-    private var splitHeader: PageHeader? {
+-        guard Fold.isSplit(sizeClass, isWide: isWide), let header = page.header, !header.banner, header.thumbnail != nil else { return nil }
+-        return header
+-    }
+-
+     private func tint(_ header: PageHeader?, source: TintSource?) -> PageTint {
+         let shown = shownBackdrop(source)
+         // Tinted, not frosted, under a banner on a wide screen, where more glass would read as a band of blur.
+@@ -246,7 +220,7 @@ struct PageContent: View {
+     }
+ 
+     private func scroller(_ header: PageHeader?, source: TintSource?, bannerWidth: Int?, searched: [YTMCore.Section]) -> some View {
+-        let isSplit = splitHeader != nil
++        let isSplit = false
+         let width = frame.width - 2 * Metrics.pagePadding
+         let playlists = route == .library ? page.sections.firstIndex { $0.title == Self.playlistsTitle } : nil
+         // Only what the search found, the header and Library's chips out of the way
+diff --git a/App/Sources/Settings/AppearanceSettings.swift b/App/Sources/Settings/AppearanceSettings.swift
+index d19d274..615e67d 100644
+--- a/App/Sources/Settings/AppearanceSettings.swift
++++ b/App/Sources/Settings/AppearanceSettings.swift
+@@ -48,13 +48,7 @@ struct AppearanceSettings: View {
+             SettingRow(label: "Keep screen on", detail: "While music plays with the player or its lyrics open. Not in Low Power Mode or while the phone is hot.", stacked: true, keywords: "auto-lock awake display") {
+                 ChoicePills(choices: Self.keepAwakeChoices, selection: $settings.value.keepScreenOn)
+             }
+-            if app.hasHinge {
+-                ToggleRow(
+-                    label: "Fold to scrub",
+-                    detail: "With Now Playing open and the phone half open like a book, rest it a moment, then fold it to skip back or open it to skip ahead, 10 seconds a step.",
+-                    isOn: $settings.value.foldToScrub
+-                )
+-            }
++
+         }
+         LyricsRows()
+         SettingSection(title: "Browsing") {
+diff --git a/App/Sources/Shell/RootView.swift b/App/Sources/Shell/RootView.swift
+index 410793e..856fd40 100644
+--- a/App/Sources/Shell/RootView.swift
++++ b/App/Sources/Shell/RootView.swift
+@@ -48,7 +48,6 @@ struct RootView: View {
+         }
+         .modifier(FollowPlayer())
+         .modifier(FollowAppearance())
+-        .modifier(HingeCheck())
+         .modifier(KeepScreenOn())
+         .modifier(OpenLinks())
+         .modifier(BackgroundPhase())
+diff --git a/App/Sources/Shell/TabBar.swift b/App/Sources/Shell/TabBar.swift
+index 69b921f..efd46d3 100644
+--- a/App/Sources/Shell/TabBar.swift
++++ b/App/Sources/Shell/TabBar.swift
+@@ -126,6 +126,6 @@ struct TabBar: View {
+ 
+     /// Not the Duo's, which keeps the system's column, nor over the keyboard
+     static func shown(on tab: AppTab, in app: AppModel) -> Bool {
+-        !app.hasHinge && !(tab == .search && app.isSearching)
++        !(tab == .search && app.isSearching)
+     }
+ }
+diff --git a/App/Sources/Shell/TabRoot.swift b/App/Sources/Shell/TabRoot.swift
+index 16b7c9a..12c10a7 100644
+--- a/App/Sources/Shell/TabRoot.swift
++++ b/App/Sources/Shell/TabRoot.swift
+@@ -144,6 +144,6 @@ private struct BarRoom: ViewModifier {
+                 Color.clear.frame(height: TabBar.isRail(sizeClass) ? 0 : player + bar)
+             }
+             // Per page, as a pushed page would bring the system's back
+-            .toolbarVisibility(app.hasHinge ? .automatic : .hidden, for: .tabBar)
++            .toolbarVisibility(.hidden, for: .tabBar)
+     }
+ }
+diff --git a/Lily.xcodeproj/project.pbxproj b/Lily.xcodeproj/project.pbxproj
+index 68e5b16..a5eecbe 100644
+--- a/Lily.xcodeproj/project.pbxproj
++++ b/Lily.xcodeproj/project.pbxproj
+@@ -283,7 +283,7 @@
+ 				CLANG_ENABLE_MODULES = YES;
+ 				CLANG_ENABLE_OBJC_ARC = YES;
+ 				COPY_PHASE_STRIP = NO;
+-				CURRENT_PROJECT_VERSION = 1;
++				CURRENT_PROJECT_VERSION = 2;
+ 				DEBUG_INFORMATION_FORMAT = dwarf;
+ 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+ 				ENABLE_TESTABILITY = YES;
+@@ -305,7 +305,7 @@
+ 				CLANG_ENABLE_MODULES = YES;
+ 				CLANG_ENABLE_OBJC_ARC = YES;
+ 				COPY_PHASE_STRIP = NO;
+-				CURRENT_PROJECT_VERSION = 1;
++				CURRENT_PROJECT_VERSION = 2;
+ 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+ 				ENABLE_NS_ASSERTIONS = NO;
+ 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+diff --git a/Packages/YTMKit/Package.swift b/Packages/YTMKit/Package.swift
+index 57b91a2..a94f975 100644
+--- a/Packages/YTMKit/Package.swift
++++ b/Packages/YTMKit/Package.swift
+@@ -1,4 +1,4 @@
+-// swift-tools-version: 6.4
++// swift-tools-version: 6.2
+ import PackageDescription
+ 
+ let strict: [SwiftSetting] = [
+@@ -8,7 +8,7 @@ let strict: [SwiftSetting] = [
+ let package = Package(
+     name: "YTMKit",
+     defaultLocalization: "en",
+-    platforms: [.iOS("26.0"), .macOS("27.0")],
++    platforms: [.iOS("26.0"), .macOS("26.0")],
+     products: [
+         .library(name: "YTMCore", targets: ["YTMCore"]),
+         .library(name: "YTMAudio", targets: ["YTMAudio"]),
+diff --git a/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift b/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift
+index 8aedb44..282077c 100644
+--- a/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift
++++ b/Packages/YTMKit/Sources/YTMAudio/Engine/AudioGraph.swift
+@@ -73,24 +73,25 @@ final class AudioGraph {
+     /// iOS 26 has only the raising form. It is safe with what arrives here, standard float stereo at a positive rate,
+     /// but raises if anything other than a mixer input changes while the engine runs.
+     private func connect(_ node: AVAudioNode, to next: AVAudioNode, format: AVAudioFormat?) -> Bool {
+-        guard #available(iOS 27, *) else {
+-            // After a device change the engine may already have been restarted; the seek that follows starts it again.
+-            if engine.isRunning, !(next is AVAudioMixerNode) { engine.stop() }
+-            engine.connect(node, to: next, fromBus: 0, toBus: 0, format: format)
+-            return true
++        #if compiler(>=6.4)
++        if #available(iOS 27, *) {
++            return (try? engine.connectNode(node, to: next, fromBus: 0, toBus: 0, format: format)) != nil
+         }
+-        return (try? engine.connectNode(node, to: next, fromBus: 0, toBus: 0, format: format)) != nil
++        #endif
++        if engine.isRunning, !(next is AVAudioMixerNode) { engine.stop() }
++        engine.connect(node, to: next, fromBus: 0, toBus: 0, format: format)
++        return true
+     }
+ 
+     /// False if the player refused. On iOS 26, play() raises unless the player is connected and the engine running;
+     /// the engine can stop between `start` and here when the system takes the output.
+     func play() -> Bool {
+-        guard #available(iOS 27, *) else {
+-            guard engine.isRunning else { return false }
+-            player.play()
+-            return true
+-        }
+-        return (try? player.playAudio()) != nil
++        #if compiler(>=6.4)
++        if #available(iOS 27, *) { return (try? player.playAudio()) != nil }
++        #endif
++        guard engine.isRunning else { return false }
++        player.play()
++        return true
+     }
+ 
+     func start() -> Bool {
+@@ -267,7 +268,9 @@ final class AudioGraph {
+     }
+ 
+     private static func audioUnit(of node: AVAudioUnit) -> AUAudioUnit {
+-        guard #available(iOS 27, macOS 27, *) else { return node.auAudioUnit }
+-        return node.withAUAudioUnit { copy $0 }
++        #if compiler(>=6.4)
++        if #available(iOS 27, macOS 27, *) { return node.withAUAudioUnit { copy $0 } }
++        #endif
++        return node.auAudioUnit
+     }
+ }
+diff --git a/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift b/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
+index 16866d8..52ce86b 100644
+--- a/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
++++ b/Packages/YTMKit/Sources/YTMPlayback/System/AudioSessionController.swift
+@@ -36,7 +36,9 @@ import UIKit
+     private static let settleTime = Duration.milliseconds(1500)
+     /// iOS's refusals of a session asked for from the background
+     private nonisolated static let backgroundRefusals: [AVAudioSession.ErrorCode] = [.cannotInterruptOthers, .cannotStartPlaying]
++    #if compiler(>=6.4)
+     private var observers: [NotificationCenter.ObservationToken] = []
++    #endif
+     /// The media services reset and route changes have no typed messages, so they are observed by name.
+     private var resetObserver: (any NSObjectProtocol)?
+     private var routeObserver: (any NSObjectProtocol)?
+@@ -51,7 +53,10 @@ import UIKit
+     init(player: PlayerController) {
+         let session = AVAudioSession.sharedInstance()
+         let center = NotificationCenter.default
++        #if compiler(>=6.4)
++        var modernObservers = false
+         if #available(iOS 27, *) {
++            modernObservers = true
+             observers = [
+                 center.addObserver(of: session, for: .didBecomeInactive) { [weak self, weak player] message in
+                     guard let self else { return }
+@@ -66,7 +71,11 @@ import UIKit
+                     resume(player, recommended: message.recommendation == .shouldResume)
+                 },
+             ]
+-        } else {
++        }
++        #else
++        let modernObservers = false
++        #endif
++        if !modernObservers {
+             interruptionObserver = center.addObserver(
+                 forName: AVAudioSession.interruptionNotification, object: session, queue: .main
+             ) { [weak self, weak player] notification in
+@@ -136,7 +145,9 @@ import UIKit
+         settling?.cancel()
+         activating?.cancel()
+         endBackgroundTime()
++        #if compiler(>=6.4)
+         for observer in observers { NotificationCenter.default.removeObserver(observer) }
++        #endif
+         for observer in [resetObserver, routeObserver, foregroundObserver, interruptionObserver].compactMap(\.self) {
+             NotificationCenter.default.removeObserver(observer)
+         }
+diff --git a/YTMUSIC-FORK.md b/YTMUSIC-FORK.md
+index 506425b..44c4285 100644
+--- a/YTMUSIC-FORK.md
++++ b/YTMUSIC-FORK.md
+@@ -5,7 +5,7 @@ All Lily upstream credits and GPL-3.0 licensing are retained. See README.md and
+ The app icon and accent asset are from the existing YTmusic project (af664e4).
+ The old experiment/dual-resolver branch remains independent.
+ 
+-The entire Packages/YTMKit Git tree must remain 8c41815f8b5e1a9bae726c7d83adaa752497603c.
++Build 2 removes fold and split-screen UI. SDK 26 compatibility changes are limited to Package.swift, AudioGraph.swift and AudioSessionController.swift: reuse the upstream iOS 26 fallback paths without changing stream resolution, decoding, cache or prefetch.
+ No new resolver, external provider, VPS, or change to content access restrictions.
+ This candidate changes the shell, home title, navigation, mini-player appearance,
+ app icon, bundle identity and update presentation only. Full-screen player layout,
+@@ -13,5 +13,5 @@ playback controls, browsing, library and settings logic remain Lily's.
+ History lives in the Library toolbar; its original screen and settings remain accessible.
+ The bundle is separate from Lily and YTmusic 1.x; existing data isn't migrated.
+ The inherited lily URL scheme is retained for core compatibility.
+-The candidate build requires Xcode 27.2 as specified by upstream.
++Build 2 targets Xcode 26.6; compile and device verification required.
+ No automatic upstream update or release publishing.

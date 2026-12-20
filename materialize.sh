@@ -14,6 +14,10 @@ git -C "$dest" apply --check "$root/interface.patch"
 git -C "$dest" apply "$root/interface.patch"
 cp "$root/AppIcon.png" "$dest/App/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 git -C "$dest" diff --exit-code -- Packages/YTMKit
-test -z "$(git -C "$dest" status --porcelain -- Packages/YTMKit)"
 test "$(git -C "$dest" rev-parse HEAD:Packages/YTMKit)" = "$core"
-echo "Frozen Lily core verified: $core"
+git -C "$dest" apply --check "$root/sdk26.patch"
+git -C "$dest" apply "$root/sdk26.patch"
+git -C "$dest" add -A Packages/YTMKit
+coretree="$(git -C "$dest" write-tree)"
+test "$(git -C "$dest" rev-parse "$coretree:Packages/YTMKit")" = dadbdb4b9185373b65fe09005dd6bb69f2f9e031
+echo "SDK26 compatibility tree verified: dadbdb4b9185373b65fe09005dd6bb69f2f9e031"
