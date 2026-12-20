@@ -17,3 +17,5 @@ Build 4: capture the pending Automix hop offset explicitly before local shadowin
 Build 5: keep model download progress in a checked Sendable reference containing the original mutex, compatible with Swift 6.2 task-group capture.
 
 Build 6: avoid the compiler-generated Int64 actor reabstraction crash by collecting audio and other cache sizes in one structured task group. Retains parallel cache measurement and release optimizations; YTMKit tree unchanged from Build 5.
+
+Build 7: Build 6 reproduced the same IRGen crash, so revert that cache rewrite. Work around compiler failure with single-file, unoptimized compilation for the main Lily app target only. YTMKit and the widget retain Release settings. This is a diagnostic candidate; UI performance requires device verification.

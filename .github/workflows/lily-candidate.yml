@@ -37,15 +37,15 @@ jobs:
         run: |
           set -euo pipefail
           CI= zsh scripts/build-ipa.sh
-          mv build/Lily.ipa build/YTmusic-2.0.0-build6.ipa
+          mv build/Lily.ipa build/YTmusic-2.0.0-build7.ipa
           cd build
-          shasum -a 256 YTmusic-2.0.0-build6.ipa > YTmusic-2.0.0-build6.ipa.sha256
+          shasum -a 256 YTmusic-2.0.0-build7.ipa > YTmusic-2.0.0-build7.ipa.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: YTmusic-2.0.0-build6-Lily-candidate
+          name: YTmusic-2.0.0-build7-Lily-candidate
           path: |
-            lily-source/build/YTmusic-2.0.0-build6.ipa
-            lily-source/build/YTmusic-2.0.0-build6.ipa.sha256
+            lily-source/build/YTmusic-2.0.0-build7.ipa
+            lily-source/build/YTmusic-2.0.0-build7.ipa.sha256
       - name: Upstream package tests
         working-directory: lily-source/Packages/YTMKit
         run: swift test --disable-index-store -debug-info-format none --disable-xctest
